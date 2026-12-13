@@ -10,6 +10,14 @@ transfer clock, and Config zoom. The service probe covers the original test
 program. See [SysEx and zoom](docs/d20-menus-native-sysex.md) and the
 [system validation matrix](docs/service-test-investigation.md#system-validation-against-the-january-1989-service-notes).
 
+### AI Coding Assist Note:
+This code was produced by myself co-engineering with AI tools (specifically Codex).
+However, this is **not** a 'vibe-coded' application. I have a technical background as both a
+programmer an technical system builder.  As much as possible I have tried to ensure CPU/RAM efficiency,
+robust code deployment and secure and reliable operations.  I did not write every line of code
+by hand myself, but I have taken every care possible in its build and operational testing.
+That said - nothing is perfect. So as you find issues - please log issues with the error and steps to reproduce.
+
 ## First sound
 
 Open Config in Standalone or the plug-in and choose the folder containing your U-110 firmware and four internal wave ROMs. Wait for the ready display. Select a patch with Inc/Dec and press Audition, or send a note on a receive channel assigned to a part in that patch.
