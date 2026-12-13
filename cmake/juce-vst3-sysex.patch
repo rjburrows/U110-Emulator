@@ -1,0 +1,132 @@
+--- a/modules/juce_audio_processors_headless/format_types/juce_VST3Common.h
++++ b/modules/juce_audio_processors_headless/format_types/juce_VST3Common.h
+@@ -1187,6 +1187,14 @@
+             if (eventList.getEvent (i, e) != Steinberg::kResultOk)
+                 continue;
+ 
++            if (e.type == Steinberg::Vst::Event::kDataEvent)
++            {
++                if (isFramedSysEx (e.data))
++                    result.addEvent (e.data.bytes, (int) e.data.size, e.sampleOffset);
++
++                continue;
++            }
++
+             if (const auto message = toMidiMessage (e))
+                 result.addEvent (*message, e.sampleOffset);
+         }
+@@ -1247,6 +1255,14 @@
+                                     StoredMidiMapping* midiMapping,
+                                     Callback&& callback)
+     {
++        if (metadata.numBytes > 0 && metadata.data[0] == 0xf0)
++        {
++            auto event = createSysExEvent (metadata.data, metadata.numBytes);
++            event.sampleOffset = metadata.samplePosition;
++            result.addEvent (event);
++            return;
++        }
++
+         const auto msg = metadata.getMessage();
+ 
+         if (sendMappedParameter (msg, midiMapping, std::forward<Callback> (callback)))
+@@ -1255,7 +1271,7 @@
+         const auto kind = midiMapping != nullptr ? EventConversionKind::hostToPlugin
+                                                  : EventConversionKind::pluginToHost;
+ 
+-        auto maybeEvent = createVstEvent (msg, metadata.data, kind);
++        auto maybeEvent = createVstEvent (msg, kind);
+ 
+         if (! maybeEvent.hasValue())
+             return;
+@@ -1323,14 +1339,12 @@
+         return e;
+     }
+ 
+-    static Steinberg::Vst::Event createSysExEvent (const MidiMessage& msg, const uint8* data) noexcept
+-    {
+-        jassert (msg.isSysEx());
+-
++    static Steinberg::Vst::Event createSysExEvent (const uint8* data, int size) noexcept
++    {
+         Steinberg::Vst::Event e{};
+         e.type          = Steinberg::Vst::Event::kDataEvent;
+         e.data.bytes    = data;
+-        e.data.size     = (uint32) msg.getRawDataSize();
++        e.data.size     = (uint32) size;
+         e.data.type     = Steinberg::Vst::DataEvent::kMidiSysEx;
+         return e;
+     }
+@@ -1402,7 +1416,6 @@
+     }
+ 
+     static Optional<Steinberg::Vst::Event> createVstEvent (const MidiMessage& msg,
+-                                                           const uint8* midiEventData,
+                                                            EventConversionKind kind) noexcept
+     {
+         if (msg.isNoteOn())
+@@ -1410,9 +1423,6 @@
+ 
+         if (msg.isNoteOff())
+             return createNoteOffEvent (msg);
+-
+-        if (msg.isSysEx())
+-            return createSysExEvent (msg, midiEventData);
+ 
+         if (msg.isChannelPressure())
+             return createChannelPressureEvent (msg);
+@@ -1484,13 +1494,13 @@
+         }
+     }
+ 
+-    static Optional<MidiMessage> toMidiMessage (const Steinberg::Vst::DataEvent& e)
+-    {
+-        if (e.type != Steinberg::Vst::DataEvent::kMidiSysEx || e.size < 2)
++    static bool isFramedSysEx (const Steinberg::Vst::DataEvent& e)
++    {
++        if (e.type != Steinberg::Vst::DataEvent::kMidiSysEx || e.size < 2 || e.size > 65535 || e.bytes == nullptr)
+         {
+             // Only sysex data messages can be converted to MIDI
+             jassertfalse;
+-            return {};
++            return false;
+         }
+ 
+         const auto header = e.bytes[0];
+@@ -1500,10 +1510,10 @@
+         {
+             // The sysex header/footer bytes are missing
+             jassertfalse;
+-            return {};
+-        }
+-
+-        return MidiMessage::createSysExMessage (e.bytes + 1, (int) e.size - 2);
++            return false;
++        }
++
++        return true;
+     }
+ 
+     static Optional<MidiMessage> toMidiMessage (const Steinberg::Vst::Event& e)
+@@ -1524,9 +1534,6 @@
+                 return MidiMessage::aftertouchChange (createSafeChannel (e.polyPressure.channel),
+                                                       createSafeNote (e.polyPressure.pitch),
+                                                       (Steinberg::uint8) denormaliseToMidiValue (e.polyPressure.pressure));
+-
+-            case Steinberg::Vst::Event::kDataEvent:
+-                return toMidiMessage (e.data);
+ 
+             case Steinberg::Vst::Event::kLegacyMIDICCOutEvent:
+                 return toMidiMessage (e.midiCCOut);
+--- a/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
++++ b/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+@@ -3774,7 +3774,8 @@
+         if (callPrepareToPlay == CallPrepareToPlay::yes)
+             p.prepareToPlay (sampleRate, bufferSize);
+ 
+-        midiBuffer.ensureSize (2048);
++        // U-110 can release a parked bank plus one active UART drain in one block.
++        midiBuffer.ensureSize (128 * (266 + 6) + 4096 * 4 + (266 + 6));
+         midiBuffer.clear();
+ 
+         bufferMapper.updateFromProcessor (p);

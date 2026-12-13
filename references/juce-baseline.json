@@ -1,0 +1,7 @@
+{
+  "version": "8.0.15",
+  "commit": "91ad83ae34a81e0833b1a2b0866f54846370ae53",
+  "archive_sha256": "aef93e0c4715cb773cccb660f7149dba01bc769a3cd9ad634004fddf8631dcb8",
+  "source_files": 4425,
+  "note": "Read-only local JUCE checkout; all tracked source/notices preserved; no git metadata. Includes framework examples, not user Roland assets."
+}

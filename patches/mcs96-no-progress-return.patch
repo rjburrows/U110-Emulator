@@ -1,0 +1,11 @@
+--- a/mcs96_cpu.cpp
++++ b/mcs96_cpu.cpp
+@@ -503,7 +503,7 @@
+ 			execFull();
+ 			if (wasFetch && onFetch) onFetch(PPC);
+ 			if (icount == picount)
+-				break; // a case fell through without consuming cycles - avoid a hang
++				return int(total_cycles_ - startTotal); // Bound a no-progress instruction dispatch.
+ 		}
+ 		while (bcount && icount <= int(bcount))
+ 			internal_update(total_cycles_ + u64(icount) - bcount);

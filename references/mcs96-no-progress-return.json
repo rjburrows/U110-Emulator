@@ -1,0 +1,8 @@
+{
+  "base_sha256": "6eabcc6ea1400879d7e9f927747c0cd99a7543af26f0b8d95f896049250c1c77",
+  "compiled_derivative_sha256": "4aaf61964951e5af8e20093b87738b52106ebde99a7b98c11ec65a7f9be017b9",
+  "patch": "patches/mcs96-no-progress-return.patch",
+  "change": "Return from run when a decoded operation consumes no cycles, rather than only breaking an inner loop and repeating the stalled dispatch",
+  "scope": "Guard for incomplete imported operation bodies; valid instruction behavior and timing unchanged",
+  "base": "ADC-corrected translation unit; all seven original imports remain unchanged"
+}

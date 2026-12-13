@@ -1,0 +1,75 @@
+#pragma once
+#include <juce_audio_utils/juce_audio_utils.h>
+#include "LoaderSession.h"
+#include "NativeSysexPorts.h"
+class U110Processor final : public juce::AudioProcessor {
+    WorkerWake idleWake; // Outlives both producers and the idle renderer.
+public:
+    explicit U110Processor(std::shared_ptr<MidiTransferBackend> backend={},juce::File romConfig={},
+                           LoaderSession::WorkerHooks workerHooks={});
+    const juce::String getName() const override {return "U-110 Emulator";}
+    ~U110Processor() override;
+    void prepareToPlay(double rate,int) override;
+    void releaseResources() override;
+    bool isBusesLayoutSupported(const BusesLayout&) const override;
+    void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override {return true;}
+    bool acceptsMidi() const override {return true;}
+    bool producesMidi() const override {return true;}
+    bool isMidiEffect() const override {return false;}
+    double getTailLengthSeconds() const override {return 60.0;}
+    int getNumPrograms() override {return 1;}
+    int getCurrentProgram() override {return 0;}
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override {return "Native U-110";}
+    void changeProgramName(int,const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*,int) override;
+    void loadStateFile(const juce::File&);
+    unsigned editorZoom=100; // Message-thread view preference for this instance.
+    MidiActivity midiActivity;
+    LoaderSession session;
+    NativeSysexPorts nativeSysex;
+    std::atomic<float> masterGain{0.75f};
+    void requestAudition() { audition.store(true); idleWake.signal(); }
+    std::atomic<bool> dryOutputsAvailable{false};
+    std::atomic<unsigned> hostSysExDrops{0};
+    std::atomic<unsigned> deferredBlocks{0},deferredOverflows{0};
+    // Low byte counts mono auxiliaries, high byte counts stereo pairs.
+    std::atomic<unsigned> auxiliaryLayout{0};
+private:
+    std::atomic<bool> audition{false};
+    std::atomic<bool> firstStandaloneRestore{true};
+    enum class RenderOwner { Host, IdleWorker };
+    void restoreState(const void*,int,const juce::String& fileName);
+    void clearTransport(std::uint64_t generation=0);
+    void resetFirmwareGeneration(std::uint64_t generation);
+    void processNativeBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&,RenderOwner);
+    friend struct ProcessorHandoverTest;
+    void idleLoop();
+    void deferHostInput(const juce::MidiBuffer&) noexcept;
+    void dispatchInput(const juce::uint8*,int);
+    // Only the host callback writes this buffer. The idle worker never reads it.
+    std::array<juce::uint8,8192> deferredMidi;
+    std::size_t deferredBytes=0;
+    void startPendingSysEx();
+    void advanceAudioTimers(int frames);
+    void drainFirmwareMidi(juce::MidiBuffer* hostOutput,int samplePosition);
+    juce::CriticalSection nativeLock; // Serializes firmware ownership with idle slices.
+    double sampleRate=48000;
+    std::atomic<std::int64_t> hostIdleThresholdMs{250};
+    bool resetBeforeIdle=false; // Accessed with nativeLock.
+    bool transferInProgress=false; // Accessed with nativeLock.
+    int auditionRemaining=0;
+    int sysexRemaining=0;
+    std::uint64_t sysexGeneration=0;
+    static constexpr unsigned hostFrameCapacity=u110::packetQueueCapacity;
+    juce::MidiBuffer idleHostMidi;
+    std::array<float*,6> dryBusPointers(juce::AudioBuffer<float>&,std::array<float*,6>& stereoRight) const;
+    unsigned hostFrameCount=0;
+    std::atomic<std::int64_t> lastHostBlock{0};
+    std::atomic<bool> stopIdle{false},hostWaiting{false};
+    std::thread idleWorker;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(U110Processor)
+};

@@ -1,0 +1,13 @@
+--- a/mcs96_cpu.cpp
++++ b/mcs96_cpu.cpp
+@@ -286,8 +286,8 @@
+ 	const unsigned channel = ad_command & 7;
+ 	const u16 sample = analogInputCb ? std::min<u16>(analogInputCb(channel), 0x03FF) : 0;
+ 	ad_result = (sample << 6) | 8 | channel;
+-	// Preserve the unbound D-110 default and existing conversion deadline.
+-	ad_done = current_time + 88;
++	// U-110 build: preserve unbound-zero sampling; schedule 88 CPU state times.
++	ad_done = current_time + u64(88) * cycles_scaling;
+ 	internal_update(current_time);
+ }
+ 

@@ -1,0 +1,11 @@
+{
+  "base_sha256": "ebfc87af2131d6eb4dcd829397741dafee41cb7c6d6f04468753c1b84b93adf3",
+  "compiled_derivative_sha256": "07d681d28b7199e2bf5a8d912c1d506cfb2865bd08c9b0fb8217cf76b5729300",
+  "header_base_sha256": "8faa783be215fb7e3d05359fc8995e8ed544c72a6ee44404a8a54e9fbb592dc8",
+  "header_derivative_sha256": "9cb0935514dc664bfdeebc2b8c59535c9643afa4520602ff1013464a17fdd55e",
+  "patch": "patches/mcs96-word-bus.patch",
+  "change": "Optional external word-write callback preserves bus transaction width; legacy callers default to byte callbacks",
+  "native_use": "LED word writes consume low data lane only; all other native writes keep both existing byte lanes",
+  "imports_modified": false,
+  "limits": "Not generalized BUSHWIDTH or electrical bus timing emulation; historical non-playback profile retains byte decomposition"
+}

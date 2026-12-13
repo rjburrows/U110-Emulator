@@ -1,0 +1,10 @@
+{
+  "base_sha256": "0bae3a0ed76a7bcdfab4c6578a9471737cadb7f99870d0336e68ca74f43dac2f",
+  "compiled_derivative_sha256": "f35ee350857c8692437e16aa012f498f62ecaba218b3bed0585fa59e18d538d1",
+  "patch": "patches/mcs96-indexed-multiply.patch",
+  "opcode": "0x5f MULUB indexed, three operands",
+  "change": "Multiply the fetched unsigned byte by the register source instead of discarding the fetched byte",
+  "unchanged": "All original imports, instruction addressing/timing, other opcode bodies and original D20 tree",
+  "independent_reference": "https://github.com/mamedev/mame/blob/master/src/devices/cpu/mcs96/mcs96ops.lst",
+  "reference_operation": "TMP = any_r8(OP1); TMP *= reg_r8(OP2); reg_w16(OP3, TMP);"
+}

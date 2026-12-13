@@ -1,0 +1,12 @@
+{
+  "base_sha256": "4aaf61964951e5af8e20093b87738b52106ebde99a7b98c11ec65a7f9be017b9",
+  "compiled_derivative_sha256": "ebfc87af2131d6eb4dcd829397741dafee41cb7c6d6f04468753c1b84b93adf3",
+  "patch": "patches/mcs96-u110-midi-timing.patch",
+  "profile": "SP_CON mode 1; BAUD_REG 8005; 12 MHz XTAL",
+  "formula": "12 MHz / (64 * (5+1)) = 31250 baud; ten-bit complete byte frame = 3840 oscillator ticks",
+  "change": "Replace inherited 9600 tick TX delay only for known U-110 MIDI profile; other configurations unchanged",
+  "source": "https://datasheets.chipdb.org/Intel/MCS96/APPLNOTS/27006102.PDF",
+  "source_location": "AP-248 printed page 14, Figure 2-16",
+  "limits": "Whole-byte completion model, not bit-level TI/start/stop edge fidelity or generalized baud/mode emulation",
+  "imports_modified": false
+}

@@ -1,0 +1,35 @@
+--- a/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
++++ b/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
+@@ -37,6 +37,11 @@
+ #ifndef DOXYGEN
+  #include <juce_audio_plugin_client/detail/juce_CreatePluginFilter.h>
+ #endif
++
++namespace u110
++{
++    void loadStandaloneStateFile (juce::AudioProcessor&, const juce::File&);
++}
+ 
+ namespace juce
+ {
+@@ -244,19 +249,7 @@
+ 
+             setLastFile (fc);
+ 
+-            MemoryBlock data;
+-
+-            if (fc.getResult().loadFileAsData (data))
+-            {
+-                processor->setStateInformation (data.getData(), (int) data.getSize());
+-            }
+-            else
+-            {
+-                auto opts = MessageBoxOptions::makeOptionsOk (AlertWindow::WarningIcon,
+-                                                              TRANS ("Error whilst loading"),
+-                                                              TRANS ("Couldn't read from the specified file!"));
+-                messageBox = AlertWindow::showScopedAsync (opts, nullptr);
+-            }
++            u110::loadStandaloneStateFile (*processor, fc.getResult());
+         });
+     }
+ 

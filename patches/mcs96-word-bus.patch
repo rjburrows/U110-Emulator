@@ -1,0 +1,21 @@
+--- a/mcs96_cpu.cpp
++++ b/mcs96_cpu.cpp
+@@ -201,6 +201,7 @@
+ void Mcs96Cpu::any_w16(u16 adr, u16 data) {
+ 	adr &= 0xfffe;
+ 	if (adr < 0x100) regsWrite16(adr, data);
++	else if (busWrite16) busWrite16(adr, data);
+ 	else if (busWrite8) { busWrite8(adr, u8(data)); busWrite8(adr + 1, u8(data >> 8)); }
+ }
+ 
+--- a/mcs96_cpu.h
++++ b/mcs96_cpu.h
+@@ -43,6 +43,8 @@
+ 	// (<0x100) is handled internally, exactly as any_r8/any_w8 route it in the original.
+ 	std::function<u8(u16 addr)> busRead8;
+ 	std::function<void(u16 addr, u8 data)> busWrite8;
++	// Optional complete external word transaction; unset retains byte callbacks.
++	std::function<void(u16 addr, u16 data)> busWrite16;
+ 
+ 	// EXTINT is the only interrupt line the D-110 driver ever pulses from outside (HSI/timer/
+ 	// serial/AD interrupts are all raised internally by this class). Modelled as a method,

@@ -1,0 +1,8 @@
+{
+  "base_sha256": "ff2c0a030f9432fe5218fa5b1995bd3d31afc7e5fd134d77edc93d35523a4929",
+  "compiled_derivative_sha256": "6eabcc6ea1400879d7e9f927747c0cd99a7543af26f0b8d95f896049250c1c77",
+  "patch": "patches/mcs96-adc-clock-units.patch",
+  "change": "Convert 88 ADC state times into oscillator periods using existing cycles_scaling=3; 264 periods at 12 MHz.",
+  "unchanged": "Original D-20 working tree, all seven pinned imports, firmware and opcode bodies.",
+  "limits": "Conversion start synchronization, analog acquisition/offset/noise and physical-board timing are not modeled."
+}

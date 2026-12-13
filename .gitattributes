@@ -1,0 +1,7 @@
+# Preserve imported source bytes, including upstream whitespace.
+third_party/mcs96/** -whitespace
+# Unified patches retain original whitespace in context lines.
+patches/*.patch -whitespace
+third_party/** -text
+patches/** -text
+cmake/*.patch -text -whitespace

@@ -1,0 +1,11 @@
+--- a/mcs96_cpu.cpp
++++ b/mcs96_cpu.cpp
+@@ -293,7 +293,7 @@
+ 
+ void Mcs96Cpu::serial_send(u8 data) {
+ 	serial_send_buf = data;
+-	serial_send_timer = total_cycles_ + 9600;
++	serial_send_timer = total_cycles_ + (((sp_con & 3) == 1 && baud_reg == 0x8005) ? u64(64) * 6 * 10 : u64(9600));
+ }
+ 
+ void Mcs96Cpu::serial_send_done() {

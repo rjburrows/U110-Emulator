@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/dsp56300/gearmulator",
+  "commit": "be9d54a039f64fbedd4544cae0457b7bf95a715d",
+  "license": "GPL-3.0",
+  "source_directory": "source/ronaldo/custom_chips",
+  "retrieved": "2026-11-20",
+  "files_sha256": {
+    "LICENSE.md": "33bc26d4498c183b703d1760ee45b8774d21d6e0178ca393dc715271840c7a21",
+    "pcmInterpolation.h": "495e65dbb973248c0275021e90db4648e5db30e25c796a5b22af1141e8610483",
+    "lp/lp.h": "785782a949ef648cfa48111f3ce55a903645fd1eb62ebd92f9be68341cb148a8",
+    "lp/lp.cpp": "c5e5e1d6d0a5d088f41f82cac21ee26d14d0befa763b8a9ac38b17d9017a74aa"
+  },
+  "modified": false,
+  "enabled_in_host": true,
+  "fidelity": "See docs/piano-mvp.md and docs/native-rate-correction.md; LP import unchanged; historical 0.0.14 failure preserved",
+  "host_mode": "Unmodified LP sample kernel with MVP software envelope; corrected native release is offline, pending native frame/tuning and host integration"
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "firmware",
+    "filename": "roland_u110_pgm_(15179960).bin",
+    "size": 65536,
+    "sha256": "b9e60aaf39ccaf5032855ca00344561830f332b1b1fca3fc986743cd31c0409a",
+    "sha1": "ec0d76d325f27eddd7d8ac5530221137dbde6db1",
+    "crc32": "73e70eae"
+  },
+  {
+    "id": "wave0",
+    "filename": "roland_t110_u110_u220_waverom0.bin",
+    "size": 524288,
+    "sha256": "45b9985957fb2109759c2358dac41c9f451f2da48f0a0ccbe2f39c597d748617",
+    "sha1": "55d36199ea489969a729782afe4cbff5b1cede0e",
+    "crc32": "d5475560"
+  },
+  {
+    "id": "wave1",
+    "filename": "roland_t110_u110_u220_waverom1.bin",
+    "size": 524288,
+    "sha256": "c9511904c41823ce024629892be56bd9b2ffaf1c774a13521642add0e92b9762",
+    "sha1": "8b8067fbc6fa7b2e8694a3785f123627ea458d1f",
+    "crc32": "43a5b26c"
+  },
+  {
+    "id": "wave2",
+    "filename": "roland_t110_u110_u220_waverom2.bin",
+    "size": 524288,
+    "sha256": "b5fe5ab6844f9f5d2131bae77f4741aafc62386174a6aec8d1cf22433f4d5036",
+    "sha1": "8dd9826d7d3e67b9a568eadeaaf7856a05f3e068",
+    "crc32": "e79ee88a"
+  },
+  {
+    "id": "wave3",
+    "filename": "roland_t110_u110_u220_waverom3.bin",
+    "size": 524288,
+    "sha256": "38863ca237af77ede27f26b6f8bb53c10477939d796c7306fd900ae124f60aa9",
+    "sha1": "35b98a0fb5cf643fb7b761a74581486eee3bd8c3",
+    "crc32": "da9fbf6d"
+  }
+]
