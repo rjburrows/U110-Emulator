@@ -28,6 +28,18 @@ void testAuDirectInput(LoaderSession::WorkerHooks,const char*,const char*);
 
 namespace {
 unsigned checks=0;
+// Finish drawing before any pixel reads or PNG encoding on Windows.
+juce::Image renderTestFrame(juce::Component& component, int scale = 1) {
+    juce::Image frame(juce::Image::RGB, component.getWidth() * scale,
+                      component.getHeight() * scale, true, juce::SoftwareImageType{});
+    {
+        juce::Graphics graphics(frame);
+        graphics.addTransform(juce::AffineTransform::scale(static_cast<float>(scale)));
+        component.paintEntireComponent(graphics, true);
+    }
+    return frame;
+}
+
 void check(bool ok,const char* why) {++checks;if (!ok) throw std::runtime_error(why);}
 LoaderView settled(U110Processor& p) {
     const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(120);
@@ -479,10 +491,7 @@ void pcmCardConfiguration(const char* directory,const char* card08,const char* c
     check(full && empty && full->getName().contains("SN-U110-08 Synthesizer") && empty->getName().contains("Empty"),
           "Front-panel slots show the mounted library and empty state");
     const auto cardPixel=[](juce::Component& slot) {
-        juce::Image image(juce::Image::RGB,slot.getWidth(),slot.getHeight(),true);
-        juce::Graphics graphics(image);
-        slot.paintEntireComponent(graphics,true);
-        return image.getPixelAt(8,8);
+        return renderTestFrame(slot).getPixelAt(8, 8);
     };
     check(cardPixel(*full)!=cardPixel(*empty),"An inserted card visibly fills its front-panel slot");
     auto* configButton=dynamic_cast<juce::TextButton*>(editor->findChildWithID("menu.config"));
@@ -491,9 +500,7 @@ void pcmCardConfiguration(const char* directory,const char* card08,const char* c
     check(slot2 && slot2->isVisible() && slot2->getButtonText().contains("SN-U110-08 Synthesizer"),
           "Config shows the same mounted card as the front-panel slot");
     if(preview!=juce::File{}) {
-        juce::Image image(juce::Image::RGB,editor->getWidth(),editor->getHeight(),true);
-        juce::Graphics graphics(image);
-        editor->paintEntireComponent(graphics,true);
+        auto image = renderTestFrame(*editor);
         auto stream=preview.createOutputStream();
         check(stream && stream->setPosition(0) && stream->truncate().wasOk() &&
               juce::PNGImageFormat().writeImageToStream(image,*stream),"Captured Config with both cards");
@@ -732,15 +739,13 @@ void picture(U110Processor& p,const juce::File& file={},const juce::File& rackFi
         zoom->onChange();
         settings->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
         constexpr int scale=2;
-        juce::Image image(juce::Image::RGB,editor->getWidth()*scale,editor->getHeight()*scale,true);
-        juce::Graphics g(image);g.addTransform(juce::AffineTransform::scale(2.0f));editor->paintEntireComponent(g,true);
+        auto image = renderTestFrame(*editor, scale);
         if (file!=juce::File{}) {
             auto stream=file.createOutputStream();check(bool(stream) && stream->setPosition(0) && stream->truncate().wasOk(),"Screenshot destination");
             check(juce::PNGImageFormat().writeImageToStream(image,*stream),"Editor PNG render");
         }
         if (rackFile!=juce::File{}) {
-            juce::Image rack(juce::Image::RGB,panel->getWidth()*scale,panel->getHeight()*scale,true);
-            juce::Graphics ink(rack);ink.addTransform(juce::AffineTransform::scale(2.0f));panel->paintEntireComponent(ink,true);
+            auto rack = renderTestFrame(*panel, scale);
             auto stream=rackFile.createOutputStream();
             check(bool(stream) && stream->setPosition(0) && stream->truncate().wasOk(),"Rack screenshot destination");
             check(juce::PNGImageFormat().writeImageToStream(rack,*stream),"Rack PNG render");
@@ -970,7 +975,7 @@ void indicatorPresentation(const juce::File& preview={}) {
     for(unsigned row=0;row<8;++row){frame.lcd.cgram[56+row]=12;frame.lcd.cgramKnown[56+row]=true;}
     const std::string title="P-01:Indicators",prefix="MIDI";std::copy(title.begin(),title.end(),frame.lcd.ddram.begin());std::copy(prefix.begin(),prefix.end(),frame.lcd.ddram.begin()+40);
     for(unsigned i=0;i<6;++i){frame.lcd.ddram[44+2*i]=7;frame.lcd.ddram[45+2*i]=std::uint8_t('1'+i);}
-    const auto render=[&]{juce::Image image(juce::Image::RGB,1440,148,true);juce::Graphics graphics(image);panel.paintEntireComponent(graphics,true);return image;};
+    const auto render = [&] { return renderTestFrame(panel); };
     const auto red=[](juce::Colour c){return c.getRed()>200 && c.getGreen()<130 && c.getBlue()<130;};
     for(unsigned latch=0;latch<4;++latch){frame.leds.write(0x1200,std::uint8_t(latch));panel.updateLive(frame);const auto image=render();
         check(red(image.getPixelAt(747,42))==!(latch&1),"PART top-centre lens is red only for active-low firmware D0");
@@ -989,7 +994,7 @@ void indicatorPresentation(const juce::File& preview={}) {
     check(equal,"Clearing activity restores every panel pixel exactly");
     if(preview!=juce::File{}){
         frame.leds.write(0x1200,0);panel.updateLive(frame);panel.setMidiActivity(lights);
-        juce::Image image(juce::Image::RGB,2880,296,true);juce::Graphics graphics(image);graphics.addTransform(juce::AffineTransform::scale(2.f));panel.paintEntireComponent(graphics,true);
+        auto image = renderTestFrame(panel, 2);
         auto stream=preview.createOutputStream();check(stream && stream->setPosition(0) && stream->truncate().wasOk() && juce::PNGImageFormat().writeImageToStream(image,*stream),"Saved synthetic all-indicators fixture preview");
     }
 }
@@ -997,13 +1002,7 @@ void hostActivity() {
     U110Processor processor;processor.prepareToPlay(48000,64);
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());auto* panel=editor->findChildWithID("frontPanel");
     const auto isLit = [&] {
-        // Finish drawing before reading pixels, including on deferred Windows backends.
-        juce::Image image(juce::Image::RGB, 1440, 148, true, juce::SoftwareImageType{});
-        {
-            juce::Graphics graphics(image);
-            panel->paintEntireComponent(graphics, true);
-        }
-        return image.getPixelAt(1380, 44).getGreen() > 200;
+        return renderTestFrame(*panel).getPixelAt(1380, 44).getGreen() > 200;
     };
     check(!isLit(),"New actual editor MIDI lamp is idle");juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(2,60,juce::uint8(100)),0);midi.addEvent(juce::MidiMessage::controllerEvent(3,7,100),0);midi.addEvent(juce::MidiMessage::midiClock(),0);
@@ -1076,7 +1075,7 @@ int main(int argc,char** argv) {
         if(argc==3 && std::string(argv[1])=="--idle-cpu"){runIdleCpuProbe(argv[2]);return 0;}
         if(argc==5 && std::string(argv[1])=="--menus-preview"){
             U110Processor processor;processor.session.request(argv[2]);check(settled(processor).loaded,"Menu preview ROM load");processor.prepareToPlay(48000,256);juce::AudioBuffer<float> audio(2,256);juce::MidiBuffer midi;processor.processBlock(audio,midi);const juce::File editorFile(juce::String::fromUTF8(argv[3]));picture(processor,editorFile,juce::File(juce::String::fromUTF8(argv[4])));
-            std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());auto* settings=dynamic_cast<U110SettingsOverlay*>(editor->findChildWithID("settings.dialog"));for(const auto* name:{"config","sysex","tools"}){dynamic_cast<juce::TextButton*>(editor->findChildWithID(juce::String("menu.")+name))->onClick();juce::Image image(juce::Image::RGB,editor->getWidth(),editor->getHeight(),true);juce::Graphics graphics(image);editor->paintEntireComponent(graphics,true);auto stream=editorFile.getSiblingFile(juce::String("U110-")+JucePlugin_VersionString+"-"+name+"-preview.png").createOutputStream();check(stream && stream->setPosition(0) && stream->truncate().wasOk() && juce::PNGImageFormat().writeImageToStream(image,*stream),"Saved actual settings preview");settings->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));}std::cout<<"PASS: "<<checks<<" menu preview checks\n";return 0;
+            std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());auto* settings=dynamic_cast<U110SettingsOverlay*>(editor->findChildWithID("settings.dialog"));for(const auto* name:{"config","sysex","tools"}){dynamic_cast<juce::TextButton*>(editor->findChildWithID(juce::String("menu.")+name))->onClick();auto image = renderTestFrame(*editor);auto stream=editorFile.getSiblingFile(juce::String("U110-")+JucePlugin_VersionString+"-"+name+"-preview.png").createOutputStream();check(stream && stream->setPosition(0) && stream->truncate().wasOk() && juce::PNGImageFormat().writeImageToStream(image,*stream),"Saved actual settings preview");settings->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));}std::cout<<"PASS: "<<checks<<" menu preview checks\n";return 0;
         }
         if(argc==4 && std::string(argv[1])=="--rom-versions"){firmwareChoices(argv[2],argv[3]);return 0;}
         if(argc==3 && std::string(argv[1])=="--rom-play"){romPlayNavigation(argv[2]);return 0;}
@@ -1138,9 +1137,9 @@ int main(int argc,char** argv) {
         lcdFixture->lcd.ddram[0]=0;lcdFixture->lcd.cgramKnown.fill(true);
         drawn.update(lcdFixture);
         const auto renderPanel=[&] {
-            juce::Image frame(juce::Image::RGB,drawn.getWidth(),drawn.getHeight(),true);
-            juce::Graphics graphics(frame);drawn.paintEntireComponent(graphics,true);
-            juce::MemoryOutputStream bytes;juce::PNGImageFormat().writeImageToStream(frame,bytes);
+            auto frame = renderTestFrame(drawn);
+            juce::MemoryOutputStream bytes;
+            check(juce::PNGImageFormat().writeImageToStream(frame, bytes), "Encode panel test frame");
             return bytes.getMemoryBlock();
         };
         const auto emptyGlyph=renderPanel();
@@ -1248,7 +1247,7 @@ int main(int argc,char** argv) {
             check(native.session.nativeState(live) && live.panel.lcd.row(0).find("P-60:")==0,"Host MIDI Program Change recalls a native full patch on the control channel");
             if(argc>=3) {const juce::File preview(juce::String::fromUTF8(argv[2]));picture(native,preview.getSiblingFile(preview.getFileNameWithoutExtension()+"-native.png"));
                 std::unique_ptr<juce::AudioProcessorEditor> editor(native.createEditor());auto* settings=dynamic_cast<U110SettingsOverlay*>(editor->findChildWithID("settings.dialog"));
-                for(const auto* name:{"config","sysex","tools"}){dynamic_cast<juce::TextButton*>(editor->findChildWithID(juce::String("menu.")+name))->onClick();juce::Image image(juce::Image::RGB,editor->getWidth(),editor->getHeight(),true);juce::Graphics graphics(image);editor->paintEntireComponent(graphics,true);auto stream=preview.getSiblingFile(juce::String("U110-0.0.26-")+name+"-preview.png").createOutputStream();check(stream && stream->setPosition(0) && stream->truncate().wasOk() && juce::PNGImageFormat().writeImageToStream(image,*stream),"Settings preview rendered");settings->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));}}
+                for(const auto* name:{"config","sysex","tools"}){dynamic_cast<juce::TextButton*>(editor->findChildWithID(juce::String("menu.")+name))->onClick();auto image = renderTestFrame(*editor);auto stream=preview.getSiblingFile(juce::String("U110-0.0.26-")+name+"-preview.png").createOutputStream();check(stream && stream->setPosition(0) && stream->truncate().wasOk() && juce::PNGImageFormat().writeImageToStream(image,*stream),"Settings preview rendered");settings->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));}}
 
             auto parked=juce::AudioProcessor::getXmlFromBinary(state.getData(),int(state.getSize()));parked->setAttribute("engine","piano");juce::MemoryBlock parkedState;juce::AudioProcessor::copyXmlToBinary(*parked,parkedState);
             native.setStateInformation(parkedState.getData(),int(parkedState.getSize()));check(settled(native).loaded && native.session.view().boot->lcd.row(0).find("P-02:")==0,"Legacy piano-tagged state migrates to native and preserves edited bank");native.processBlock(na,nm);
