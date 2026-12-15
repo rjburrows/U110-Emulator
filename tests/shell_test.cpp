@@ -996,7 +996,15 @@ void indicatorPresentation(const juce::File& preview={}) {
 void hostActivity() {
     U110Processor processor;processor.prepareToPlay(48000,64);
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());auto* panel=editor->findChildWithID("frontPanel");
-    const auto isLit=[&]{juce::Image image(juce::Image::RGB,1440,148,true);juce::Graphics graphics(image);panel->paintEntireComponent(graphics,true);return image.getPixelAt(1380,44).getGreen()>200;};
+    const auto isLit = [&] {
+        // Finish drawing before reading pixels, including on deferred Windows backends.
+        juce::Image image(juce::Image::RGB, 1440, 148, true, juce::SoftwareImageType{});
+        {
+            juce::Graphics graphics(image);
+            panel->paintEntireComponent(graphics, true);
+        }
+        return image.getPixelAt(1380, 44).getGreen() > 200;
+    };
     check(!isLit(),"New actual editor MIDI lamp is idle");juce::AudioBuffer<float> audio(2,64);juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(2,60,juce::uint8(100)),0);midi.addEvent(juce::MidiMessage::controllerEvent(3,7,100),0);midi.addEvent(juce::MidiMessage::midiClock(),0);
     const std::uint8_t data[]={0x41,0x10};midi.addEvent(juce::MidiMessage::createSysExMessage(data,2),0);processor.processBlock(audio,midi);
