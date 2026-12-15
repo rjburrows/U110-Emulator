@@ -6,4 +6,4 @@ string(REPLACE "${midi_timing_before}" "${midi_timing_after}" midi_timing_patche
 if(midi_timing_patched STREQUAL midi_timing_source)
   message(FATAL_ERROR "Known U-110 MIDI frame timing correction did not apply")
 endif()
-file(WRITE "${adc_generated}" "${midi_timing_patched}")
+file(CONFIGURE OUTPUT "${adc_generated}" CONTENT "${midi_timing_patched}" @ONLY NEWLINE_STYLE LF)

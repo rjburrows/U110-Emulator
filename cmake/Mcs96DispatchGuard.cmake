@@ -6,4 +6,4 @@ string(REPLACE "${guard_before}" "${guard_after}" guard_patched "${guard_source}
 if(guard_patched STREQUAL guard_source)
   message(FATAL_ERROR "CPU no-progress guard did not apply")
 endif()
-file(WRITE "${adc_generated}" "${guard_patched}")
+file(CONFIGURE OUTPUT "${adc_generated}" CONTENT "${guard_patched}" @ONLY NEWLINE_STYLE LF)

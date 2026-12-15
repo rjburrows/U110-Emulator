@@ -18,4 +18,5 @@ string(REPLACE "// Preserve the unbound D-110 default and existing conversion de
   adc_patched "${adc_patched}")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(adc_generated "${CMAKE_CURRENT_BINARY_DIR}/generated/mcs96_cpu.cpp")
-file(WRITE "${adc_generated}" "${adc_patched}")
+# The derivative SHA-256 pins include LF bytes, including on Windows.
+file(CONFIGURE OUTPUT "${adc_generated}" CONTENT "${adc_patched}" @ONLY NEWLINE_STYLE LF)

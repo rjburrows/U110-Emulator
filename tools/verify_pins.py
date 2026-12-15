@@ -38,7 +38,8 @@ if len(sys.argv)>1:
     assert hashlib.sha256(wide.encode()).hexdigest()==word['compiled_derivative_sha256']
     assert hashlib.sha256(header.encode()).hexdigest()==word['header_derivative_sha256']
     assert hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest()==word['compiled_derivative_sha256'], 'Compiled word bus derivative differs'
-    if len(sys.argv)>3:assert Path(sys.argv[3]).read_text()==header,'Compiled CPU header differs'
+    if len(sys.argv) > 3:
+        assert Path(sys.argv[3]).read_bytes() == header.encode(), 'Compiled CPU header differs'
     import difflib
     patch=''.join(difflib.unified_diff(midi_fixed.splitlines(True),wide.splitlines(True),fromfile='a/mcs96_cpu.cpp',tofile='b/mcs96_cpu.cpp'))+''.join(difflib.unified_diff(original_header.splitlines(True),header.splitlines(True),fromfile='a/mcs96_cpu.h',tofile='b/mcs96_cpu.h'))
     assert (root/word['patch']).read_text()==patch

@@ -23,5 +23,5 @@ if(word_bus_patched STREQUAL word_bus_source OR word_header_patched STREQUAL wor
   message(FATAL_ERROR "External word transaction correction did not apply")
 endif()
 set(word_header_generated "${CMAKE_CURRENT_BINARY_DIR}/generated/mcs96_cpu.h")
-file(WRITE "${adc_generated}" "${word_bus_patched}")
-file(WRITE "${word_header_generated}" "${word_header_patched}")
+file(CONFIGURE OUTPUT "${adc_generated}" CONTENT "${word_bus_patched}" @ONLY NEWLINE_STYLE LF)
+file(CONFIGURE OUTPUT "${word_header_generated}" CONTENT "${word_header_patched}" @ONLY NEWLINE_STYLE LF)
