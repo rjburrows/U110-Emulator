@@ -1,7 +1,21 @@
 #pragma once
 #include "output_control.h"
 #include "pcm_init.h"
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 namespace u110 {
+// Both callers iterate non-empty 32-bit voice masks.
+inline unsigned firstVoice(std::uint32_t mask) noexcept {
+#if defined(_MSC_VER)
+    unsigned long index;
+    _BitScanForward(&index, mask);
+    return static_cast<unsigned>(index);
+#else
+    return static_cast<unsigned>(__builtin_ctz(mask));
+#endif
+}
+
 // Inferred from native configuration writes, all non-effect output modes and
 // their allocator pools. This models frame-level dry sums, not DAC slot timing.
 struct DryOutputRouting {
@@ -32,7 +46,7 @@ struct DryOutputRouting {
     static float sumOutput(const VoiceSamples& voices,std::uint32_t mask) noexcept {
         std::int64_t sum=0;
         while(mask) {
-            sum+=voices[unsigned(__builtin_ctz(mask))];
+            sum+=voices[firstVoice(mask)];
             mask&=mask-1;
         }
         return float(sum)/65536.f;

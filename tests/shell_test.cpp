@@ -1,3 +1,4 @@
+#include "fixture_path.h"
 #include "PluginProcessor.h"
 #include "FrontPanel.h"
 #include "sysex.h"
@@ -20,7 +21,10 @@ struct ProcessorHandoverTest {
         release.wait_for(std::chrono::seconds(3));
     }
 };
+void testDefaultStore();
+void testUserDefaults(const char*,const juce::File&);
 void testMidiWorkerRecovery();
+void testAuDirectInput(LoaderSession::WorkerHooks,const char*,const char*);
 
 namespace {
 unsigned checks=0;
@@ -83,18 +87,48 @@ LoaderSession::WorkerHooks syntheticRomHooks() {
         versions={"2.00","2.03"};
         selected=requested.empty()?versions.back():requested;
         return roms;
-    },{}};
+    },{},{},{}};
+}
+
+void startupRace() {
+    for(bool malformed:{false,true}) {
+        WorkerGate gate;
+        auto hooks=syntheticRomHooks();
+        hooks.readDefault=[&](const std::string&) {
+            gate.pause();
+            LoaderSession::StartupSound sound;
+            sound.memory=std::make_shared<u110::BatteryImage>();
+            sound.gain=.21f;
+            return sound;
+        };
+        U110Processor p(nullptr,{},std::move(hooks));
+        OpenGateOnExit release{gate};
+        p.session.request(fixturePath("fixture"),{}, "2.03",LoaderSession::RomLoad::Default);
+        check(gate.arrived(),"Startup stopped during default read");
+        juce::MemoryBlock host;
+        u110::encodeProjectState(fixturePath("fixture"),"2.00",.61f,nullptr,host);
+        if(malformed)host.setSize(9);
+        p.setStateInformation(host.getData(),int(host.getSize()));
+        gate.open();
+        const auto view=settled(p);
+        if(malformed) {
+            juce::MemoryBlock saved;
+            p.getStateInformation(saved);
+            check(!view.loaded && view.failure==LoaderFailure::Restore && host==saved,"Rejected host data survives default cancellation");
+        } else check(view.loaded && view.firmwareVersion=="2.00" &&
+                   p.session.projectSave(p.masterGain).gain==.61f,"Host wins over a late startup default");
+    }
 }
 
 void handoverAndRecovery() {
     auto hooks=syntheticRomHooks();
     const auto original=hooks.loadRoms;
     hooks.loadRoms=[original](const auto& path,const auto& version,auto& choices,auto& selected) {
-        if(path=="/throw") throw 42;
+        if(path==fixturePath("throw")) throw 42;
         return original(path,version,choices,selected);
     };
     U110Processor processor(nullptr,{},std::move(hooks));
-    check(processor.session.request("/fixture") && settled(processor).loaded,"Handover fixture loaded");
+    check(processor.session.request(fixturePath("fixture")) && settled(processor).loaded,"Handover fixture loaded");
     processor.prepareToPlay(48000,512);
     juce::AudioBuffer<float> block(2,512);
     juce::MidiBuffer midi;
@@ -127,10 +161,10 @@ void handoverAndRecovery() {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     check(live.memory.backup[0x100]==113,"Idle service completes the last large-block event");
-    check(processor.session.request("/throw"),"Unexpected loader exception scheduled");
+    check(processor.session.request(fixturePath("throw")),"Unexpected loader exception scheduled");
     const auto failed=settled(processor);
     check(failed.loaded && failed.failure!=LoaderFailure::None,"Loader exception retains the engine");
-    check(processor.session.request("/retry") && settled(processor).failure==LoaderFailure::None,
+    check(processor.session.request(fixturePath("retry")) && settled(processor).failure==LoaderFailure::None,
           "Loader accepts new work after exception");
 }
 
@@ -145,7 +179,7 @@ void recoveryAdvice() {
         check(!session.view().busy && session.view().loaded,"Recovery fixture remains loaded");
         session.beginAudioBlock();
     };
-    session.request("/fixture",{}, {},LoaderSession::RomLoad::Config);
+    session.request(fixturePath("fixture"),{}, {},LoaderSession::RomLoad::Config);
     wait();
     check(session.view().failure==LoaderFailure::SaveConfiguration,
           "Throwing configuration commit preserves a usable engine");
@@ -172,7 +206,7 @@ void hostResumesDuringIdleReset() {
     hooks.beforeIdleResetPublish=[&]{gate.pause();};
     U110Processor processor(nullptr,{},std::move(hooks));
     OpenGateOnExit cleanup{gate};
-    check(processor.session.request("/synthetic-u110") && settled(processor).loaded,
+    check(processor.session.request(fixturePath("synthetic-u110")) && settled(processor).loaded,
           "Synthetic firmware is ready for the idle reset race");
     processor.prepareToPlay(48000,512);
     juce::AudioBuffer<float> audio(2,512);
@@ -193,7 +227,7 @@ void hostResumesDuringIdleReset() {
     check(returnedWhilePaused,"Host callback completes while the idle reset worker is paused");
     // This failing card request changes no audio state and completes after the
     // stale candidate has crossed the publication point.
-    check(processor.session.requestCard(0,"/synthetic-u110/missing.rom") &&
+    check(processor.session.requestCard(0,fixturePath("synthetic-u110/missing.rom")) &&
           settled(processor).cardChange.failed(),"Loader worker passed the idle reset publication point");
     processor.processBlock(audio,midi);
     LoaderSession::MemoryState live;
@@ -216,8 +250,8 @@ void overlappingProjectRestores() {
         auto memoryB=std::make_shared<u110::BatteryImage>();
         memoryB->backup[0x170]=0xb2;
         u110::PcmCardSlots cardsA,cardsB;
-        cardsA[0]={"/synthetic-u110/a.rom",std::string(64,'a'),8,false};
-        cardsB[3]={"/synthetic-u110/b.rom",std::string(64,'b'),9,false};
+        cardsA[0]={fixturePath("synthetic-u110/a.rom"),std::string(64,'a'),8,false};
+        cardsB[3]={fixturePath("synthetic-u110/b.rom"),std::string(64,'b'),9,false};
         std::atomic<float> volume{.75f};
         const auto waitForLoader=[&] {
             const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
@@ -228,18 +262,18 @@ void overlappingProjectRestores() {
         };
         auto currentMemory=std::make_shared<u110::BatteryImage>();
         currentMemory->backup[0x170]=0xc3;
-        check(session.request("/synthetic-u110/current",currentMemory) && waitForLoader(),
+        check(session.request(fixturePath("synthetic-u110/current"),currentMemory) && waitForLoader(),
               "A distinct patch bank is committed before either restore");
         session.beginAudioBlock(&volume);
         session.publishNativeState();
-        check(session.request("/synthetic-u110/A",memoryA,"2.00",LoaderSession::RomLoad::Restore,
+        check(session.request(fixturePath("synthetic-u110/A"),memoryA,"2.00",LoaderSession::RomLoad::Restore,
                               RestoreOrigin{},cardsA,.22f) && gate.arrived(),
               "Restore A is paused after preparing a candidate");
-        check(session.request("/synthetic-u110/B",includeRam?memoryB:nullptr,"2.03",
+        check(session.request(fixturePath("synthetic-u110/B"),includeRam?memoryB:nullptr,"2.03",
                               LoaderSession::RomLoad::Restore,RestoreOrigin{},cardsB,.61f),
               "Restore B supersedes the staged candidate A");
         const auto matchesB=[&](const LoaderSession::ProjectSave& saved) {
-            return saved.folder=="/synthetic-u110/B" && saved.firmware=="2.03" &&
+            return saved.folder==fixturePath("synthetic-u110/B") && saved.firmware=="2.03" &&
                    saved.gain==.61f && saved.cards==cardsB;
         };
         const auto pending=session.projectSave(volume);
@@ -360,7 +394,7 @@ void romPersistence(const std::string& directory) {
           frontStatus(*relaunched)==ready+" | Loaded Previous state from "+namedState.getFile().getFileName(),
           "Explicit standalone load displays the basename as its restore source");
     check(relaunched->session.requestBoot(false) && settled(*relaunched).loaded &&
-          frontStatus(*relaunched)==ready,"Successful reset clears the restore notice");
+          frontStatus(*relaunched)==ready+" | Initialised Memory","Successful reset clears the restore notice");
 
     xml->setAttribute("romFolder",juce::String::fromUTF8((directory+"/").c_str()));
     xml->setAttribute("schema","5");
@@ -517,6 +551,16 @@ void pcmCardConfiguration(const char* directory,const char* card08,const char* c
     check(view.cards[1].mounted && view.cards[1].path==path && view.memoryGeneration==generation &&
           source.session.editorStatus(false).cardChange.status==CardChangeResult::Status::InvalidImage,
           "An invalid replacement reports its type and preserves the card and active engine");
+    for (const auto size : {524288u, 524289u}) {
+        const juce::MemoryBlock bogus(size, true);
+        check(invalid.getFile().replaceWithData(bogus.getData(), bogus.getSize()) &&
+                  source.session.requestCard(1, invalid.getFile().getFullPathName().toStdString()),
+              "Queue an unknown or oversized card");
+        view = settled(source);
+        check(view.cards[1].mounted && view.cards[1].path == path && view.memoryGeneration == generation &&
+                  source.session.editorStatus(false).cardChange.status == CardChangeResult::Status::InvalidImage,
+              "Unknown or oversized card preserves the active slot");
+    }
     check(source.session.requestBoot(false) && settled(source).boot->cardSense.presentSlots==6,
           "Normal warm boot keeps both cards mounted");
 
@@ -563,6 +607,46 @@ void pcmCardConfiguration(const char* directory,const char* card08,const char* c
     check(missing.session.requestCard(1,card08) && settled(missing).cards[1].mounted,
           "Choosing the original file restores the unavailable card");
 }
+// A worker may be finishing an idle render after the restart.
+// Count rendered blocks only. Deferred MIDI must play without resending.
+void renderAfterPanic(U110Processor& processor, juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        const auto before = processor.deferredBlocks.load();
+        processor.processBlock(buffer, midi);
+        if (processor.deferredBlocks.load() == before)
+            return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    check(false, "Host could not resume rendering after Panic");
+}
+void panicStress(const char* folder) {
+    U110Processor p;
+    p.session.request(folder);
+    check(settled(p).loaded, "Panic stress boot");
+    p.prepareToPlay(48000, 256);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> audio(2, 256);
+    renderAfterPanic(p, audio, midi);
+    for (int cycle = 0; cycle < 10; ++cycle) {
+        const auto before = p.session.view().completed;
+        p.session.requestPanic();
+        renderAfterPanic(p, audio, midi);
+        check(audio.getMagnitude(0, 256) == 0, "Panic must silence audio");
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (p.session.view().completed == before && std::chrono::steady_clock::now() < limit)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        check(p.session.view().completed > before && settled(p).loaded, "Panic restart");
+        std::this_thread::sleep_for(std::chrono::milliseconds(260));
+        if (cycle % 2)
+            p.requestAudition();
+        else
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8(100)), 0);
+        for (int i = 0; i < 16; ++i)
+            renderAfterPanic(p, audio, midi);
+        check(audio.getMagnitude(0, 256) > 0.0001f && !p.session.audioFault(), "Post-Panic sound");
+    }
+    std::cout << "PASS: 10 suspended Panic cycles, deferred blocks " << p.deferredBlocks.load() << std::endl;
+}
 void audible(U110Processor& p,const juce::File& wav={}) {
     p.prepareToPlay(48000,256);
     juce::AudioBuffer<float> song(2,240000);song.clear();
@@ -587,7 +671,10 @@ void audible(U110Processor& p,const juce::File& wav={}) {
     while(p.session.view().completed==completed && std::chrono::steady_clock::now()<deadline)std::this_thread::sleep_for(std::chrono::milliseconds(2));
     check(p.session.view().completed>completed && settled(p).loaded,"Native Panic rebuild completes before audition");
     const auto beforeAudition=p.midiActivity.snapshot();
-    p.requestAudition();p.processBlock(tail,midi);for(unsigned i=0;i<12;++i)p.processBlock(tail,midi);check(tail.getMagnitude(0,256)>.0001f,"Audition plays through native UART without an external keyboard");
+    p.requestAudition();
+    for (unsigned i = 0; i < 13; ++i)
+        renderAfterPanic(p, tail, midi);
+    check(tail.getMagnitude(0,256)>.0001f,"Audition plays through native UART without an external keyboard");
     const auto beforeRepeat=p.midiActivity.snapshot();
     check(beforeRepeat.all==beforeAudition.all+1,"Audition flashes MIDI MESSAGE");
     p.requestAudition();
@@ -699,6 +786,113 @@ void firmwareChoices(const char* single,const char* both) {
           "The same folder can switch back to 2.03");
     std::cout<<"PASS: one-ROM Config, two-ROM selector, duplicate aliases, firmware switch and project restore\n";
 }
+juce::MouseEvent capEvent(juce::Component& key,int flags) {
+    const auto centre=key.getLocalBounds().getCentre().toFloat();
+    const auto now=juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(),centre,
+            juce::ModifierKeys(flags),1,0,0,0,0,&key,&key,now,centre,now,1,false};
+}
+
+void interruptedPanelGestures() {
+    unsigned held=0,releases=0,cancelled=0;
+    U110FrontPanel panel;
+    panel.bindButtons([&](unsigned bit,bool down) {
+        if(down) held|=1u<<bit;
+        else {held&=~(1u<<bit);++releases;}
+    },[&](unsigned bit){held&=~(1u<<bit);++cancelled;});
+    panel.setPanelEnabled(true);
+    auto& part=*panel.findChildWithID("panel.part");
+    auto& inc=*panel.findChildWithID("panel.inc");
+    auto& dec=*panel.findChildWithID("panel.dec");
+    const auto press=[](juce::Component& c){c.mouseDown(capEvent(c,juce::ModifierKeys::leftButtonModifier));};
+    const auto up=[](juce::Component& c){c.mouseUp(capEvent(c,0));};
+    const int command=juce::ModifierKeys::leftButtonModifier|juce::ModifierKeys::commandModifier;
+    part.mouseDown(capEvent(part,command));
+    panel.cancelGestures();
+    up(part);
+    check(!held && !releases,"Late command release cannot latch PART");
+    press(inc);
+    press(dec);
+    up(inc);
+    check(held==16 && cancelled==1 && !releases,"New down cancels a missing up without replay");
+    up(dec);
+    part.mouseDown(capEvent(part,command));
+    up(part);
+    press(inc);
+    check(held==33,"Latched PART and real INC press are simultaneous");
+    panel.setPanelEnabled(false);
+    up(inc);
+    press(dec);
+    check(!held && releases==1 && cancelled==3,"Disabling cancels the whole chord");
+    panel.setPanelEnabled(true);
+    press(inc);
+    up(inc);
+    check(!held && releases==2,"Next tap works after re-enable");
+}
+
+void pausedPanel(const char* directory) {
+    U110Processor processor;
+    check(processor.session.request(directory) && settled(processor).loaded,"Paused panel ROM load");
+    processor.prepareToPlay(48000,256);
+    juce::AudioBuffer<float> audio(2,256);
+    juce::MidiBuffer midi;
+    const auto resume=[&](const char* expected) {
+        for(int i=0;i<120;++i) processor.processBlock(audio,midi);
+        LoaderSession::PanelState live;
+        check(!processor.session.audioFault() && processor.session.nativePanel(live) &&
+              live.panel.lcd.row(0).find(expected)==0,"Paused gesture changed the wrong patch");
+    };
+    resume("P-01");
+    const auto open=[&] {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
+        editor->setVisible(true);
+        return editor;
+    };
+    auto editor=open();
+    const auto key=[&](const char* id)->juce::Component& {
+        auto* panel=editor->findChildWithID("frontPanel");
+        auto* button=panel ? panel->findChildWithID(id) : nullptr;
+        check(button && button->isEnabled(),"Editor switch enabled");
+        return *button;
+    };
+    auto& inc=key("panel.inc");
+    inc.mouseDown(capEvent(inc,juce::ModifierKeys::leftButtonModifier));
+    check(dynamic_cast<juce::Button&>(inc).isDown(),"Editor accepted down while paused");
+    editor->setVisible(false);
+    check(!dynamic_cast<juce::Button&>(inc).isDown(),"Hidden editor cancelled held cap");
+    editor->setVisible(true);
+    inc.mouseUp(capEvent(inc,0));
+    resume("P-01");
+    inc.mouseDown(capEvent(inc,juce::ModifierKeys::leftButtonModifier));
+    processor.editorBeingDeleted(editor.get());
+    editor.reset();
+    editor=open();
+    resume("P-01");
+    const auto tap=[&](const char* id) {
+        auto& button=key(id);
+        button.mouseDown(capEvent(button,juce::ModifierKeys::leftButtonModifier));
+        button.mouseUp(capEvent(button,0));
+    };
+    tap("panel.inc");
+    editor->setVisible(false);
+    resume("P-02");
+    editor->setVisible(true);
+    tap("panel.dec");
+    resume("P-01");
+    // Leave the host fully suspended and wait for idle firmware service.
+    tap("panel.inc");
+    const auto end=std::chrono::steady_clock::now()+std::chrono::seconds(4);
+    LoaderSession::PanelState live;
+    while(std::chrono::steady_clock::now()<end) {
+        if(processor.session.nativePanel(live) && live.panel.lcd.row(0).find("P-02")==0) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    check(live.panel.lcd.row(0).find("P-02")==0,"Idle worker handles taps without host callbacks");
+    resume("P-02");
+    processor.editorBeingDeleted(editor.get());
+    std::cout<<"PASS: suspended panel, hide, reopen and resumed firmware taps\n";
+}
+
 void romPlayNavigation(const char* directory) {
     U110Processor processor;
     check(processor.session.request(directory) && settled(processor).loaded,"ROM Play fixture loads pinned ROMs");
@@ -817,15 +1011,47 @@ void hostActivity() {
     check(processor.session.audioFault()==0,"System/SysEx activity observation does not change native input acceptance");
 }
 }
+#if JUCE_MAC
+void checkHostedClick();
+#endif
 int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     try {
+#if JUCE_MAC
+        if(argc==2 && std::string(argv[1])=="--hosted-click") {
+            checkHostedClick();
+            interruptedPanelGestures();
+            return 0;
+        }
+#endif
+        if(argc==4 && std::string(argv[1])=="--au-direct-midi") {
+            testAuDirectInput({},argv[2],argv[3]);
+            return 0;
+        }
+        if(argc==2 && std::string(argv[1])=="--default-store") {
+            testDefaultStore();
+            return 0;
+        }
+        if((argc==3 || argc==4) && std::string(argv[1])=="--user-defaults") {
+            testUserDefaults(argv[2],argc==4?juce::File(juce::String(argv[3])):juce::File{});
+            return 0;
+        }
+        if(argc==3 && std::string(argv[1])=="--panic-stress") {
+            panicStress(argv[2]);
+            return 0;
+        }
+        if(argc==3 && std::string(argv[1])=="--paused-panel") {
+            pausedPanel(argv[2]);
+            return 0;
+        }
         if(argc==2 && std::string(argv[1])=="--synthetic-worker") {
             recoveryAdvice();
             handoverAndRecovery();
             testMidiWorkerRecovery();
+            testAuDirectInput(syntheticRomHooks(),nullptr,nullptr);
             hostResumesDuringIdleReset();
             overlappingProjectRestores();
+            startupRace();
             std::cout<<"PASS: "<<checks<<" synthetic worker race and restore checks\n";
             return 0;
         }
@@ -855,6 +1081,7 @@ int main(int argc,char** argv) {
         indicatorPresentation();
         hostActivity();
         if(argc==3 && std::string(argv[1])=="--panel-midi-stress") {panelDuringMidi(argv[2]);std::cout<<"PASS: "<<checks<<" editor panel/MIDI stress checks\n";return 0;}
+        interruptedPanelGestures();
         U110FrontPanel drawn;drawn.setSize(U110FrontPanel::panelWidth,U110FrontPanel::panelHeight);
         unsigned observed=99;bool down=false;drawn.bindButtons([&](unsigned bit,bool state){observed=bit;down=state;});drawn.setPanelEnabled(true);
         const char* ids[]={"panel.part","panel.cursorLeft","panel.cursorRight","panel.edit","panel.dec","panel.inc"};const unsigned bits[]={0,2,3,1,4,5};
@@ -890,9 +1117,8 @@ int main(int argc,char** argv) {
             check(heldButtons==0,"Only PART/JUMP can stay held after Command-click");
         }
         commandClick(part);check(heldButtons==1,"Command-click keeps PART/JUMP held after mouse-up");
-        right->setState(juce::Button::buttonDown);
+        static_cast<juce::Component*>(right)->mouseDown(mouse(right,juce::ModifierKeys::leftButtonModifier));
         check(heldButtons==9,"PART/JUMP and Right reach the native switch callback together");
-        right->setState(juce::Button::buttonNormal);
         static_cast<juce::Component*>(right)->mouseUp(mouse(right,0));
         check(heldButtons==0,"Completing the normal click releases the combination");
         commandClick(part);commandClick(part);check(heldButtons==0,"Command-click again cancels a hold");
@@ -945,7 +1171,7 @@ int main(int argc,char** argv) {
         const auto before=second.session.view().referenceDirectory;
         second.setStateInformation(nullptr,0);
         check(second.session.view().referenceDirectory==before,"Malformed state preserves folder");
-        juce::XmlElement bad("U110LoaderState");bad.setAttribute("schema","99");bad.setAttribute("romFolder","/tmp/invalid");
+        juce::XmlElement bad("U110LoaderState");bad.setAttribute("schema","99");bad.setAttribute("romFolder",fixturePath("tmp/invalid"));
         juce::MemoryBlock badState;juce::AudioProcessor::copyXmlToBinary(bad,badState);
         second.setStateInformation(badState.getData(),int(badState.getSize()));
         check(second.session.view().referenceDirectory==before,"Future schema rejected without replacing state");
@@ -1023,7 +1249,11 @@ int main(int argc,char** argv) {
             const auto completed=native.session.view().completed;native.session.requestPanic();native.processBlock(na,nm);check(na.getMagnitude(0,512)==0,"Native Panic is immediately silent");
             const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(30);while(native.session.view().completed==completed && std::chrono::steady_clock::now()<until)std::this_thread::sleep_for(std::chrono::milliseconds(2));
             check(native.session.view().completed>completed && native.session.view().loaded,"Native Panic rebuilds on worker using retained ROMs");
-            native.processBlock(na,nm);nm.addEvent(juce::MidiMessage::noteOn(1,64,juce::uint8(100)),0);native.processBlock(na,nm);for(unsigned i=0;i<10;++i)native.processBlock(na,nm);check(na.getMagnitude(0,512)>0.001f,"Native sound recovers after Panic");
+            renderAfterPanic(native, na, nm);
+            nm.addEvent(juce::MidiMessage::noteOn(1, 64, juce::uint8(100)), 0);
+            for (unsigned i = 0; i < 11; ++i)
+                renderAfterPanic(native, na, nm);
+            check(na.getMagnitude(0, 512) > 0.001f, "Native sound recovers after Panic");
             native.session.request("");check(!settled(native).loaded,"Native unload completes");native.processBlock(na,nm);check(na.getMagnitude(0,512)==0,"Native unload silences at the next block");native.releaseResources();
             runPartEditingHostTests(argv[1],argc>=3?juce::File(juce::String::fromUTF8(argv[2])).getSiblingFile("U110-0.0.26-part-editor-preview.png"):juce::File{});
             panelDuringMidi(argv[1]);runLiveMidiTests(argv[1],false);runLiveMidiTests(argv[1],true);

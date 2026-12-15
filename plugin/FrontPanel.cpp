@@ -42,17 +42,37 @@ void U110FrontPanel::Volume::paint(juce::Graphics& g) {
     g.setColour(legends);g.drawLine(centre.x+std::sin(angle)*11,centre.y-std::cos(angle)*11,
                                   centre.x+std::sin(angle)*18,centre.y-std::cos(angle)*18,2);
 }
+void U110FrontPanel::Cap::cancelGesture() {
+    gesture=Gesture::none;
+    if(isDown()) setState(buttonNormal);
+}
 void U110FrontPanel::Cap::mouseDown(const juce::MouseEvent& event) {
-    if(!isEnabled())return;
-    commandPress=onHoldChanged && event.mods.isCommandDown() && event.mods.isLeftButtonDown();
-    if(!commandPress){juce::TextButton::mouseDown(event);return;}
-    setHeld(!latched);
-    onHoldChanged();
+    if(!isEnabled() || !event.mods.isLeftButtonDown()) return;
+    const int source=event.source.getIndex();
+    if(beforePress) beforePress(source);
+    pointer=source;
+    gesture=onHoldChanged && event.mods.isCommandDown() ? Gesture::command : Gesture::press;
+    if(gesture==Gesture::press) setState(buttonDown);
 }
 void U110FrontPanel::Cap::mouseUp(const juce::MouseEvent& event) {
-    if(commandPress){commandPress=false;return;}
-    juce::TextButton::mouseUp(event);
-    if(onMouseReleased)onMouseReleased();
+    if(!activeFor(event.source.getIndex())) return;
+    const auto released=std::exchange(gesture,Gesture::none);
+    const bool inside=getLocalBounds().contains(event.getPosition());
+    if(released==Gesture::command) {
+        if(isEnabled() && inside) {
+            setHeld(!latched);
+            onHoldChanged();
+        }
+        return;
+    }
+    setState(inside ? buttonOver : buttonNormal);
+    if(onMouseReleased) onMouseReleased();
+}
+void U110FrontPanel::Cap::mouseEnter(const juce::MouseEvent& event) {
+    if(gesture==Gesture::none) TextButton::mouseEnter(event);
+}
+void U110FrontPanel::Cap::mouseExit(const juce::MouseEvent& event) {
+    if(gesture==Gesture::none) TextButton::mouseExit(event);
 }
 void U110FrontPanel::Cap::paintButton(juce::Graphics& g,bool over,bool down) {
     const auto face=getLocalBounds().toFloat().translated(0,down || latched?1.f:0.f);
@@ -108,6 +128,16 @@ U110FrontPanel::U110FrontPanel() {
         auto& b=buttons[i];b=std::make_unique<Cap>(names[i]);b->setComponentID(juce::String("panel.")+ids[i]);
         b->setName(names[i]);b->setTooltip("Load validated U-110 ROMs to use panel controls");b->setEnabled(false);
         b->setBounds(controlsX+int(i%3)*columnPitch,i<3?topRow:bottomRow,50,24);addAndMakeVisible(*b);
+        b->beforePress=[this](int source) {
+            // A second down from this pointer means its previous up was lost.
+            // A completed Command-click has no active gesture and stays latched.
+            for(auto& key:buttons) {
+                if(!key->activeFor(source)) continue;
+                const juce::ScopedValueSetter<bool> scope(cancelling,true);
+                key->cancelGesture();
+                releaseJumpHold();
+            }
+        };
         b->onStateChange=[this,i]{syncButton(i);};
         if(i==0)b->onHoldChanged=b->onStateChange;
         b->onMouseReleased=[this]{releaseJumpHold();};
@@ -119,13 +149,19 @@ U110FrontPanel::U110FrontPanel() {
         slot.setBounds(cardsX+int(i%2)*cardPitch,(i<2?topRow:bottomRow),cardWidth,24);addAndMakeVisible(slot);
     }
 }
-U110FrontPanel::~U110FrontPanel() {releaseJumpHold();}
+U110FrontPanel::~U110FrontPanel() {cancelGestures();}
+void U110FrontPanel::cancelGestures() {
+    const juce::ScopedValueSetter<bool> scope(cancelling,true);
+    releaseJumpHold();
+    for(auto& key:buttons) key->cancelGesture();
+}
 void U110FrontPanel::syncButton(unsigned i) {
     static constexpr unsigned inputBits[]{0,2,3,1,4,5};
     const bool down=buttons[i]->isEnabled() && (buttons[i]->isDown() || buttons[i]->isHeld());
     if(down==physicalDown[i])return;
     physicalDown[i]=down;
-    if(buttonCallback)buttonCallback(inputBits[i],down);
+    if(cancelling && !down && cancelCallback) cancelCallback(inputBits[i]);
+    else if(buttonCallback) buttonCallback(inputBits[i],down);
 }
 void U110FrontPanel::releaseJumpHold() {
     auto& jump=*buttons.front();
@@ -141,11 +177,15 @@ void U110FrontPanel::syncVolume(float gain) {if(!volume.isMouseButtonDown()) vol
 void U110FrontPanel::update(std::shared_ptr<const u110::ProbeResult> next) {
     if (boot!=next) {boot=std::move(next);hasLive=false;updateLamps(boot?boot->leds:u110::PanelLeds{});repaint();}
 }
-void U110FrontPanel::bindButtons(std::function<void(unsigned,bool)> callback){buttonCallback=std::move(callback);}
+void U110FrontPanel::bindButtons(std::function<void(unsigned,bool)> callback,
+                                 std::function<void(unsigned)> cancel) {
+    buttonCallback=std::move(callback);
+    cancelCallback=std::move(cancel);
+}
 void U110FrontPanel::setPanelEnabled(bool enabled) {
     if(panelEnabled==enabled)return;
     panelEnabled=enabled;
-    if(!enabled)releaseJumpHold();
+    if(!enabled)cancelGestures();
     for(unsigned i=0;i<buttons.size();++i) {
         auto& button=*buttons[i];
         button.setEnabled(enabled);

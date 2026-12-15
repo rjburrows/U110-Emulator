@@ -16,14 +16,24 @@ if(U110_PLUGIN_OUTPUT_DIR)
     LIBRARY_OUTPUT_DIRECTORY "${U110_PLUGIN_OUTPUT_DIR}/$<CONFIG>"
     RUNTIME_OUTPUT_DIRECTORY "${U110_PLUGIN_OUTPUT_DIR}/$<CONFIG>")
 endif()
-target_sources(U110Emulator PRIVATE PluginProcessor.cpp ProjectState.cpp PluginEditor.cpp FrontPanel.cpp MidiBackend.cpp NativeSysexPorts.cpp)
+target_sources(U110Emulator PRIVATE PluginProcessor.cpp ProcessorAudio.cpp ProcessorDefaults.cpp ProcessorState.cpp ProjectState.cpp PluginEditor.cpp FrontPanel.cpp MidiBackend.cpp NativeSysexPorts.cpp)
 target_compile_definitions(U110Emulator PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(U110Emulator PRIVATE u110_loader juce::juce_audio_utils
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 if(BUILD_TESTING)
-  add_executable(U110ShellTest ../tests/shell_test.cpp ../tests/live_midi_test.cpp ../tests/part_editing_host_test.cpp ../tests/multi_output_host_test.cpp LiveMidiTransfer.cpp)
+  add_executable(U110ShellTest ../tests/shell_test.cpp ../tests/user_default_test.cpp ../tests/live_midi_test.cpp ../tests/part_editing_host_test.cpp ../tests/multi_output_host_test.cpp LiveMidiTransfer.cpp)
   target_include_directories(U110ShellTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(U110ShellTest PRIVATE U110Emulator u110_core juce::juce_audio_utils)
+  if(APPLE)
+    target_sources(U110ShellTest PRIVATE ../tests/hosted_click_mac.mm)
+    add_test(NAME u110_hosted_click COMMAND U110ShellTest --hosted-click)
+  endif()
+  add_test(NAME u110_default_store COMMAND U110ShellTest --default-store)
+  set(U110_TEST_ROM_DIR "" CACHE PATH "Optional private U-110 ROMs for startup tests")
+  if(U110_TEST_ROM_DIR)
+    add_test(NAME u110_panic_stress COMMAND U110ShellTest --panic-stress "${U110_TEST_ROM_DIR}")
+    add_test(NAME u110_user_defaults COMMAND U110ShellTest --user-defaults "${U110_TEST_ROM_DIR}")
+  endif()
   add_test(NAME u110_juce_shell COMMAND U110ShellTest)
   add_test(NAME u110_juce_worker_regressions COMMAND U110ShellTest --synthetic-worker)
 endif()
@@ -45,6 +55,8 @@ if(APPLE)
         "$<TARGET_BUNDLE_DIR:${bundle}>/Contents/Resources/Licenses/88emu-LP-GPL-v3.md"
       COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/third_party/88emu-lp/NOTICE.md"
         "$<TARGET_BUNDLE_DIR:${bundle}>/Contents/Resources/Licenses/88emu-LP-NOTICE.md"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/patches/juce-8.0.15/NOTICE.md"
+        "$<TARGET_BUNDLE_DIR:${bundle}>/Contents/Resources/Licenses/JUCE-MIDI-NOTICE.md"
       COMMAND /usr/bin/xattr -cr "$<TARGET_BUNDLE_DIR:${bundle}>"
       COMMAND /usr/bin/codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:${bundle}>"
       COMMAND /usr/bin/codesign --verify --deep --strict "$<TARGET_BUNDLE_DIR:${bundle}>" VERBATIM)
@@ -74,4 +86,15 @@ endif()
 
 if(BUILD_TESTING AND APPLE)
   set_tests_properties(u110_bundle_loading PROPERTIES TIMEOUT 60)
+endif()
+
+if(APPLE)
+  include(../cmake/HostedMouse.cmake)
+endif()
+
+if(BUILD_TESTING)
+  add_executable(U110MidiBoundary ../tests/juce_sysex_boundary_test.cpp)
+  target_link_libraries(U110MidiBoundary PRIVATE juce::juce_audio_devices)
+  target_compile_definitions(U110MidiBoundary PRIVATE JUCE_USE_CURL=0)
+  add_test(NAME u110_midi_boundary COMMAND U110MidiBoundary)
 endif()

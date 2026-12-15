@@ -16,8 +16,9 @@ card-slot drawing. Only blank display margins were removed.
 
 ## Power
 
-Cold boot starts the original firmware with fresh sound RAM, restoring factory
-sounds. Warm boot restarts it with the latest generation-matched sound RAM,
+See [Startup default](startup-defaults.md) for the shared bank and standalone launch controls.
+
+Cold boot starts the original firmware with fresh sound RAM, bypassing the saved default. Warm boot restarts it with the latest generation-matched sound RAM,
 including temporary edits. Both prepare the replacement on the loader worker,
 mute the old engine immediately and activate only the requested generation at an
 audio-block boundary. A failed preparation retains the previous valid engine.
@@ -77,7 +78,11 @@ The U-110's host SysEx route is available in hosts that forward those events.
    track so their MIDI channels continue to address the U-110 parts.
 3. Open the **U-110 AU** on its Software Instrument track. In the emulator's
    **SysEx** panel, select that same bus under **SysEx MIDI In**. Click
-   **Refresh ports** if the bus is missing. Leave **Safe incoming SysEx pacing
+   **Refresh ports** if the bus is missing. With a direct input selected, the
+   AU ignores SysEx arriving through the host to prevent duplicate messages
+   and incomplete host frames from blocking IAC. Notes and controllers
+   continue through the host. Select **SysEx MIDI In: None** to receive
+   host SysEx again. Leave **Safe incoming SysEx pacing
    (120 ms)** enabled and **SysEx MIDI Out** at **None** for a one-way transfer.
    The AU's direct input opens the bus independently of the Logic track's MIDI
    input selector. Port selections belong to the instance, so select the bus
@@ -156,3 +161,7 @@ notes on the current engine and cancels the pending idle reset.
 Physical device exchange is deferred for validation only. Port selection
 and native bidirectional transport are part of the release scope. PCM
 expansion cards are a separate feature.
+
+### Saving after file replay
+
+The last packet can leave the input queue while data is still travelling through the emulated MIDI cable. Saving a user default waits for the cable backlog, a further 120 ms of emulated time and publication of the current battery RAM revision for the active engine. Keep audio processing running during the transfer. This check does not confirm that the firmware accepted the data.

@@ -1,3 +1,4 @@
+#include "fixture_path.h"
 #include "LoaderSession.h"
 #include "rom_catalog.h"
 #include <fstream>
@@ -25,10 +26,10 @@ int main(int argc,char** argv) {
         std::array<std::array<float,19>,6> dry{};std::array<float*,6> dryPointers{};for(unsigned c=0;c<6;++c){dry[c].fill(1);dryPointers[c]=dry[c].data()+1;}float silentLeft[17],silentRight[17];bool dryValid=true;a.renderAudio(silentLeft,silentRight,17,48000,.75f,dryPointers.data(),&dryValid);check(!dryValid,"Unloaded loader reports dry outputs unavailable");for(const auto& channel:dry)check(channel.front()==1 && channel.back()==1 && std::all_of(channel.begin()+1,channel.end()-1,[](float value){return value==0;}),"Unloaded loader clears exactly the requested dry buffer span");
         check(!a.view().loaded && !a.view().busy && a.view().referenceDirectory.empty(),"Fresh instance has no implicit ROM directory");
         check(!a.request("relative") && !a.request(std::string(4097,'x')),"Folder bounds validated");
-        check(a.request("/this-u110-rom-folder-does-not-exist"),"Load queued");
+        check(a.request(fixturePath("this-u110-rom-folder-does-not-exist")),"Load queued");
         check(wait(a).message.find("does not exist")!=std::string::npos && !a.view().loaded,"Worker reports missing ROM directory");
         check(b.view().completed==0,"Instances isolated");
-        for (unsigned i=0;i<100;++i) a.request("/missing-u110-"+std::to_string(i));
+        for (unsigned i=0;i<100;++i) a.request(fixturePath("missing-u110-")+std::to_string(i));
         a.request("");
         check(wait(a).referenceDirectory.empty() && !a.view().loaded,"Coalesced requests cannot publish stale results");
         if (argc==2) {
@@ -70,7 +71,7 @@ int main(int argc,char** argv) {
             a.beginAudioBlock();a.panelButton(5,false);a.beginAudioBlock();float left[256],right[256];for(unsigned i=0;i<40;++i)a.renderAudio(left,right,256,48000,.75f);a.publishNativeState();NativeState edited;check(a.nativeState(edited) && edited.panel.lcd.row(0).find("P-02:")==0,"Firmware edits the active patch before boot tests");
             check(a.requestBoot(false),"Warm boot queued");check(a.audioGeneration()==0,"Boot mutes old engine until handoff");one=wait(a);check(one.loaded && one.boot->lcd.row(0).find("P-02:")==0,"Warm boot retains latest native patch selection");a.beginAudioBlock();check(a.audioGeneration()==one.memoryGeneration,"Ready generation unmutes only the new engine");
             check(a.requestBoot(true),"Cold boot queued");one=wait(a);check(one.loaded && one.boot->lcd.row(0).find("P-01:")==0,"Cold boot restores factory patch despite stale edited mailbox");a.beginAudioBlock();
-            a.request("/this-u110-rom-folder-does-not-exist");auto failed=wait(a);
+            a.request(fixturePath("this-u110-rom-folder-does-not-exist"));auto failed=wait(a);
             check(failed.loaded && failed.boot==one.boot && failed.referenceDirectory==one.activeDirectory,"Failure preserves prior validated session");
             std::atomic<bool> running{true},healthy{true};
             std::thread audio([&]{
@@ -89,7 +90,7 @@ int main(int argc,char** argv) {
             check(healthy.load(),"Concurrent engine handoff and worker reclamation preserve finite bounded audio");
 
         }
-        {LoaderSession closing;closing.request(argc==2?argv[1]:"/missing-u110");}
+        {LoaderSession closing;closing.request(argc==2?argv[1]:fixturePath("missing-u110"));}
         check(true,"Destruction joins pending/in-flight worker safely");
         std::cout << "PASS: " << checks << " loader worker checks" << (argc==2?" including private ROMs":"; no Roland ROMs required") << '\n';
     } catch(const std::exception& e) {std::cerr << "FAIL: " << e.what() << '\n';return 1;}

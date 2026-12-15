@@ -1,3 +1,4 @@
+#include "fixture_path.h"
 #include "LoaderSession.h"
 #include "sysex.h"
 #include <filesystem>
@@ -13,7 +14,7 @@ u110::Bytes read(const std::filesystem::path& p){std::ifstream f(p,std::ios::bin
 void write(const std::filesystem::path& p,const u110::Bytes& b){std::ofstream f(p,std::ios::binary);f.write(reinterpret_cast<const char*>(b.data()),b.size());check(bool(f),"Temporary SysEx fixture written");}
 }
 int main(int argc,char**argv){try{
-    LoaderSession session;check(!session.requestSysexFile("relative.syx",SysexFileAction::Import),"Relative SysEx path refused");check(!session.requestSysexFile("/tmp/u110.txt",SysexFileAction::Import),"Wrong file extension refused");check(!session.requestSysexFile("/tmp/u110.syx",SysexFileAction::ExportPatch),"Unloaded export refused");
+    LoaderSession session;check(!session.requestSysexFile("relative.syx",SysexFileAction::Import),"Relative SysEx path refused");check(!session.requestSysexFile(fixturePath("tmp/u110.txt"),SysexFileAction::Import),"Wrong file extension refused");check(!session.requestSysexFile(fixturePath("tmp/u110.syx"),SysexFileAction::ExportPatch),"Unloaded export refused");
     if(argc==2){session.request(argv[1]);auto original=wait(session);check(original.loaded,"Native ROMs prepared for SysEx worker tests");
         const auto folder=std::filesystem::temp_directory_path()/std::filesystem::path("u110-sysex-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));std::filesystem::create_directory(folder);struct Cleanup{std::filesystem::path p;~Cleanup(){std::error_code e;std::filesystem::remove_all(p,e);}}cleanup{folder};
         std::atomic<bool> running{true},healthy{true};std::atomic<unsigned> blocks{0};std::thread audio([&]{float l[128],r[128];const std::uint8_t on[]={0x90,60,100};bool first=true;while(running.load()){session.beginAudioBlock();if(first){session.midiAudio(on,3);first=false;}session.renderAudio(l,r,128,48000,.75f);session.publishNativeState();for(float v:l)if(!std::isfinite(v)||std::abs(v)>1)healthy.store(false);++blocks;}});struct Join{std::atomic<bool>& run;std::thread& thread;~Join(){run.store(false);thread.join();}}join{running,audio};
@@ -31,7 +32,7 @@ int main(int argc,char**argv){try{
         const auto failedResetCount=session.view().completed;check(session.requestSysexFile(bad.string(),SysexFileAction::Import),"Invalid import queued alongside Panic");session.requestPanic();
         const auto failedResetDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(120);while(session.view().completed<failedResetCount+2 && std::chrono::steady_clock::now()<failedResetDeadline)std::this_thread::sleep_for(std::chrono::milliseconds(2));
         check(session.view().completed>=failedResetCount+2 && wait(session).loaded && session.view().boot->lcd.row(0).find("TEMP:Bc.Piano")==0,"Panic survives a failed import and preserves the last good patch");
-        const auto reloadResetCount=session.view().completed;check(session.request("/missing-u110-sysex-reload-fixture"),"Invalid ROM reload queued alongside Panic");session.requestPanic();
+        const auto reloadResetCount=session.view().completed;check(session.request(fixturePath("missing-u110-sysex-reload-fixture")),"Invalid ROM reload queued alongside Panic");session.requestPanic();
         const auto reloadResetDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(120);while(session.view().completed<reloadResetCount+2 && std::chrono::steady_clock::now()<reloadResetDeadline)std::this_thread::sleep_for(std::chrono::milliseconds(2));
         check(session.view().completed>=reloadResetCount+2 && wait(session).loaded && session.view().boot->lcd.row(0).find("TEMP:Bc.Piano")==0,"Panic survives a failed ROM reload without losing imported patch RAM");
         const auto dumpTicket=session.requestSysexDump(false);check(dumpTicket!=0,"MIDI transport can request a memory-only firmware dump");auto ready=wait(session);check(ready.exportGeneration==dumpTicket && ready.exportData && u110::parsePatchFile(*ready.exportData).temporary,"Memory-only dump is published with its request generation");

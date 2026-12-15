@@ -86,7 +86,7 @@ ID is `org.midivintage.u110emulator`.
 The build seals completed bundles with local ad-hoc signatures. It removes
 extended Finder/resource metadata from generated bundles before signing; original
 sources and dependencies are untouched. Bundles are not installed automatically.
-The distributed binaries are native Apple Silicon builds for macOS 27.2 or newer, not universal binaries.
+The current [macOS preview](installation.md) targets macOS 11 or later with universal arm64 and x86_64 binaries.
 
 For manual host installation, copy the `.component` to
 `~/Library/Audio/Plug-Ins/Components/` and the `.vst3` to

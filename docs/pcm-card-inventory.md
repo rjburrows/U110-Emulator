@@ -1,12 +1,12 @@
 # PCM card inventory
 
-The supplied folder contains two verified 512 KiB card images. U-220 wave ROMs
+Two 512 KiB card images were verified privately. U-220 wave ROMs
 4 and 5 match the current MAME catalogue entries for SN-U110-08 and SN-U110-09
-by size, CRC32 and SHA-1. Both can be used as supplied in the U-110 emulator. Roland lists both sound libraries as built into the U-220's internal
+by size, CRC32 and SHA-1. Both can be used without conversion in the U-110 emulator. Roland lists both sound libraries as built into the U-220's internal
 ROM. [MAME U-110 PCM card catalogue](https://raw.githubusercontent.com/mamedev/mame/master/hash/u110_card.xml)
 and [Roland SN-U110 catalogue](https://support.roland.com/hc/en-us/articles/201942119-SN-U110-Series-Sound-Cards).
 
-| Card | Sound library | Candidate data in source folder |
+| Card | Sound library | Private validation result |
 | --- | --- | --- |
 | SN-U110-01 | Pipe Organs and Harpsichords | Not found |
 | SN-U110-02 | Latin and FX Percussion | Not found |
@@ -60,8 +60,7 @@ patch editor. The media number identifies the library regardless of the socket.
 Use the original firmware's patch write and recall commands.
 
 DAW projects and the standalone last session save each slot's external path
-and image fingerprint. Fresh plug-in instances start with empty slots and use
-the shared base ROM folder. If a file is moved or changed, its saved slot
+and image fingerprint. New instances use the shared base ROM folder and start with empty slots unless a [user default](startup-defaults.md) supplies card references. If a file is moved or changed, its saved slot
 shows as unavailable and other valid cards still load. Active instances share
 validated raw and decoded card banks by image hash, regardless of slot. Use **Insert PCM card**
 to locate the file again. ROMs remain external to the saved state.

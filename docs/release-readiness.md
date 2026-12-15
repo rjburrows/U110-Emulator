@@ -1,0 +1,135 @@
+# U-110 Emulator 0.0.37 preview review
+
+Local review, 15 December 2026. The public description is **experimental test build**.
+The macOS target is universal (arm64 and x86_64). See [limitations](known-limitations.md).
+
+## Evidence
+
+- All 33 configured release tests passed with private firmware tests enabled.
+  All 140 PCM card checks passed, including unknown and oversized replacements.
+  All three local products passed strict ad hoc signature verification.
+
+- All 25 core tests passed in Debug with AddressSanitizer and UndefinedBehaviorSanitizer.
+  The private JUCE MIDI parser target also passed under both sanitizers.
+  This coverage excludes a full instrument running in a DAW under sanitizers.
+- The parser exercises 265, 266 and 267 bytes, fragmented messages, interleaved
+  clock and reset, a 256 KiB input, missing terminators, malformed UMP packets
+  and successful input after reset. Direct input tests check the five-second
+  timeout with no further SysEx callbacks. The port now reports closed as soon
+  as reset starts, preventing premature reuse of the old connection.
+- Native firmware tests passed 22,044 checks, including 176 virtual MIDI checks.
+  A separate editor/MIDI stress run passed 20,748 checks. Tests used private
+  ROMs and software MIDI endpoints. CoreMIDI was unavailable.
+- Ten cycles alternated Audition and host note-on after Panic and an idle
+  interval. Two callbacks were deferred during one successful run. The test
+  bounds retries, sends each event once and checks rendered sound. This
+  demonstrates a plausible timing cause for earlier intermittent failures.
+  Recheck on real hosts under load before claiming a definitive fix.
+
+## Repeat locally
+
+Follow [build and test](../README.md#build-and-test). Use separate build
+directories for release and sanitizer configurations. For the private tests,
+configure the plug-in build with `-DU110_TEST_ROM_DIR=/absolute/path/to/roms`.
+This adds user default and suspended Panic stress tests. From the build directory
+with local variables pointing to authorised inputs, run each test independently.
+
+```sh
+ctest --output-on-failure
+plugin/U110ShellTest --native-ports "$rom_dir"
+plugin/U110ShellTest --pcm-cards "$rom_dir" "$card08" "$card09"
+plugin/U110ShellTest --panel-midi-stress "$rom_dir"
+plugin/U110ShellTest "$rom_dir"
+```
+
+## Publication checks
+
+The local Git history, index, object store, existing maintenance ZIP and
+current product directories were screened for private media, local paths and
+common credential patterns. A Windows developer path is part of the pinned
+upstream mcs96_cpu.h provenance comment. It was retained unchanged.
+Do not publish the maintenance ZIP as the preview. It predates the MIDI changes.
+Repeat the audit on the exact tagged source and final distribution.
+
+Before distributing binaries, verify matching source, dependency notices,
+package contents and signatures. Test a clean account, Logic stereo and
+multi-output, first-click handling, project recall, IAC transfers and physical
+MIDI. [Manual installer automation](packaging.md) is prepared locally. Windows compilation and notarisation remain unverified.
+
+## Local packaging preparation
+
+The AU, VST3 and standalone compiled with both arm64 and x86_64 slices.
+Architecture, minimum deployment target (11.0), version, system dependencies
+and ad hoc signatures were checked on Apple Silicon. Intel execution is
+untested. All 32 tests in the universal configuration passed on Apple Silicon,
+including ten packaging checks grouped into one CTest entry. The staging audit included matching project files, third-party
+notices and all three products. This initial check covered ZIP staging only. The Windows
+layout and version checks used synthetic files and simulated version queries.
+
+## Phase 7 local validation, 15 December 2026
+
+On Apple Silicon, the universal manual ZIP passed signature and architecture
+checks. A temporary home with separate preferences exercised clean copies,
+upgrade from arm64-only AU and VST3 copies, backup verification and a second
+unchanged installation. The installed standalone matched the ZIP. This exercise
+did not use a new macOS account or run an installer.
+
+- The bundle host loaded the AU and VST3 before and after upgrade, rendered
+  native audio, checked note release and verified independent output routing.
+  VST3 discovery, editor and state checks passed. During active SysEx one
+  allocation was traced to the test host's JUCE MidiEventList::addEvent.
+  No allocation was observed on either first-resumed-block test.
+- Tests passed for 1,949 multi-output checks, 31 ROM and standalone persistence
+  checks, 16 overlapping launches, user defaults, host state priority and
+  hide/reopen with suspended processing.
+- Software endpoints returned both synthetic DT1 packets byte for byte on AU
+  with safe pacing off and on, and on standalone with pacing off. To repeat
+  from the source root with private ROMs, run
+  `python3 tests/direct_sysex_roundtrip.py "$build/plugin/U110ShellTest" "$rom_dir"`.
+
+Apple's validator could not enumerate even the system instruments in this test
+environment. CoreMIDI was unavailable. Direct AU loading does not establish
+system registration. Verify registered AU operation, Logic stereo and seven
+stereo outputs, first-click response, saved project recall and real IAC traffic
+with the universal plug-ins installed before marking host validation complete.
+
+After the local upgrade, the installed standalone, AU and VST3 matched the
+tested ZIP and passed strict signature checks. Each included arm64 and x86_64.
+Direct tests of the installed plug-ins passed native playback, note release,
+six-part isolation and output routing. The validator still listed no Audio
+Units. The separate Logic check below supersedes this registration result.
+
+
+## Logic Pro 13.0.1 on Apple Silicon
+
+Logic listed MIDI Vintage → U-110 Emulator in Stereo and Multi-Output
+(7xStereo). Both formats opened in a fresh two-track project and reported
+firmware 2.03 ready. Config responded on first interaction in each editor.
+The stereo instance reported its direct IAC input ready with output disabled.
+No external hardware was connected for this test.
+
+The project closed successfully. Logic stayed open without a project, and
+accessibility calls timed out until the project was reopened from Finder.
+After reopening, both editors reported Loaded Previous state. Stereo volume
+returned to 0.42 and multi-output to 0.56. The earlier timeout does not
+establish a plug-in hang. Ten direct AU/VST3 host load and exit cycles also passed.
+
+Direct ports are excluded from project state. After reselecting the stereo
+instance's IAC input and leaving direct output disabled, a Logic External MIDI
+track sent one temporary-patch RQ1 via IAC. The stereo AU reported Received 1,
+Sent 0 and Captured 276 bytes, matching the expected length of two 138-byte
+DT1 frames. This verifies live input and firmware response capture. It does
+not verify the response contents, an external return path or a full bank write.
+
+## macOS package validation, 15 December 2026
+
+The local 0.0.37 universal package installed the standalone, AU, VST3 and
+documentation system-wide. All four receipts were present. The three installed
+bundles passed signature and architecture checks, with no user copies remaining.
+Direct AU and VST3 loading passed. Command-line AU discovery failed in the test
+environment. The tester confirmed both stereo and multi-output discovery in Logic.
+
+The tester repeated the same-version installation and confirmed standalone
+ROM location and state retention and Logic project recall. Upgrading from
+an older system-wide package and a fresh account remain untested. The local
+package is unsigned and unnotarised.

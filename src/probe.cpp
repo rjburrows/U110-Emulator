@@ -641,7 +641,7 @@ struct Machine::Impl {
                     auto& voices=nextDryFrame().voices;
                     playback->renderSample(voices);
                     for(auto silent=(silentCardVoices|interruptedCardVoices)&enabled;silent;silent&=silent-1)
-                        voices[unsigned(__builtin_ctz(silent))]=0;
+                        voices[firstVoice(silent)]=0;
                     if (opt.diagnosticSpecialEnvelope) advanceSpecialEnvelopes();
                     std::int64_t sum=0;for (const auto value:voices) sum+=value;
                     auto& pcm=result.playback;pcm.previousOutput=pcm.currentOutput;pcm.currentOutput=float(sum)/65536.f;++pcm.frames;
@@ -725,6 +725,7 @@ std::uint64_t Machine::panelRevision() const noexcept {
     const auto& result=impl->result;
     return (result.lcd.displayRevision<<9)|(std::uint64_t(result.leds.initialized)<<8)|result.leds.latch;
 }
+std::uint64_t Machine::midiCableEnd() const noexcept {return impl->cableEnd;}
 bool Machine::firmwareWorkPending() const noexcept {
     return impl->midiRead!=impl->midiWrite || impl->result.playback.enabledMask!=0;
 }

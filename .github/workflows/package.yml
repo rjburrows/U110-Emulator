@@ -1,0 +1,115 @@
+name: Build installers
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          repository: juce-framework/JUCE
+          ref: 91ad83ae34a81e0833b1a2b0866f54846370ae53 # JUCE 8.0.15
+          path: dependencies/JUCE
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Configure macOS universal
+        if: runner.os == 'macOS'
+        run: >-
+          cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+          -DU110_BUILD_PLUGIN=ON -DU110_INSTALL_LOCAL_AFTER_BUILD=OFF
+          -DU110_JUCE_SOURCE_DIR="${{ github.workspace }}/dependencies/JUCE"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+      - name: Locate Git for Windows patch utility
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $patch = Join-Path $env:ProgramFiles 'Git/usr/bin/patch.exe'
+          if (!(Test-Path $patch)) { throw 'Missing Git for Windows patch utility' }
+          "U110_PATCH=$patch" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Configure Windows x64
+        if: runner.os == 'Windows'
+        run: >-
+          cmake -S . -B build/release -G "Visual Studio 17 2022" -A x64
+          -DU110_BUILD_PLUGIN=ON -DU110_INSTALL_LOCAL_AFTER_BUILD=OFF
+          -DU110_JUCE_SOURCE_DIR="${{ github.workspace }}/dependencies/JUCE"
+          -DU110_STATIC_MSVC_RUNTIME=ON "-DU110_PATCH_EXECUTABLE=$env:U110_PATCH"
+      - name: Build
+        run: cmake --build build/release --config Release --parallel 3
+      - name: Public C++ and Python tests (no ROMs)
+        run: ctest --test-dir build/release -C Release --output-on-failure
+      - name: Locate Windows installer compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $innoCompiler = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          if (!(Test-Path $innoCompiler)) { throw "Install Inno Setup 6.3+ on this runner" }
+          Split-Path $innoCompiler | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Package installers and ZIPs
+        run: cmake --build build/release --config Release --target u110_package --parallel 3
+      - uses: actions/upload-artifact@v6
+        with:
+          name: U110Emulator-${{ runner.os }}
+          path: build/release/packages/*
+          if-no-files-found: error
+          retention-days: 7
+
+  collect:
+    name: Collect both platforms
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: U110Emulator-*
+          merge-multiple: true
+          path: installers
+      - name: Verify complete download and checksums
+        shell: python
+        run: |
+          from pathlib import Path
+          import hashlib
+          import os
+
+          root = Path('installers')
+          for pattern in ('*-macOS-universal.pkg', '*-macOS-universal.zip', '*-Windows-x64-Setup.exe', '*-Windows-x64.zip'):
+              matches = list(root.glob(pattern))
+              if len(matches) != 1:
+                  raise SystemExit(f'Expected one {pattern}, found {len(matches)}')
+          manifests = list(root.glob('*-SHA256SUMS.txt'))
+          if len(manifests) != 2:
+              raise SystemExit('Expected checksums from both platform builds')
+          checked = set()
+          for manifest in manifests:
+              for line in manifest.read_text().splitlines():
+                  expected, name = line.split('  ', 1)
+                  if Path(name).name != name:
+                      raise SystemExit(f'Unexpected checksum path: {name}')
+                  path = root / name
+                  if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+                      raise SystemExit(f'Checksum mismatch: {name}')
+                  checked.add(name)
+          if checked != {p.name for p in root.iterdir() if p not in manifests}:
+              raise SystemExit('Missing or unexpected release files')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('Download **U110Emulator-installers** below for both platforms.\n\n')
+              summary.write('Includes macOS universal PKG, Windows x64 Setup.exe, manual ZIPs and verified SHA-256 checksums. No ROM images.\n')
+      - uses: actions/upload-artifact@v6
+        with:
+          name: U110Emulator-installers
+          path: installers/*
+          if-no-files-found: error
+          retention-days: 14

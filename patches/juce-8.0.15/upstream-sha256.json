@@ -1,0 +1,7 @@
+{
+  "modules/juce_audio_basics/midi/juce_MidiDataConcatenator.h": "d62da91b19bd8810fa9501ea7ed0ad826076504834e0b15b69fa718c30d71584",
+  "modules/juce_audio_basics/midi/ump/juce_UMPDispatcher.h": "ae185b6e3485fe25a95f6615974396b00ad4ec476d2191730bb4f5517c425928",
+  "modules/juce_audio_basics/midi/ump/juce_UMPMidi1ToBytestreamTranslator.h": "41599a487fecce8d17ec21815f7770bd8249acb69d64bcd6a531d1c44f59929f",
+  "modules/juce_audio_devices/midi_io/juce_MidiDevices.cpp": "98fa0615ada7d647f78ba3adb6e949720b1a626fe8a5dbd2b858a7e926c987aa",
+  "modules/juce_audio_devices/midi_io/juce_MidiDevices.h": "ede47fb9e77ecb42cb189774ca3bfd24ac4b90a2f3a68fdfc24bdd08e755ece6"
+}

@@ -46,3 +46,10 @@ if(EXISTS "${juce_legacy_helper_cache}")
         file(REMOVE "${juce_legacy_helper_cache}")
     endif()
 endif()
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+file(GLOB midi_recipe CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../patches/juce-8.0.15/*")
+set(midi_script "${CMAKE_CURRENT_LIST_DIR}/../tools/prepare_midi.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${midi_script}" ${midi_recipe})
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${midi_script}"
+    "${U110_JUCE_SOURCE_DIR}" "${u110_juce_build_source}" COMMAND_ERROR_IS_FATAL ANY)

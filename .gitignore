@@ -43,3 +43,10 @@ __pycache__/
 .env.*
 *.pem
 *.key
+
+# Local startup preferences and sound RAM
+*.defaultstate
+start-with-default
+
+# Private CI dependency checkout
+/dependencies/

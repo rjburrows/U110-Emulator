@@ -1,3 +1,4 @@
+#include "fixture_path.h"
 #include "PluginProcessor.h"
 #include "LiveMidiTransfer.h"
 #include "sysex_live.h"
@@ -73,6 +74,112 @@ void testMidiWorkerRecovery() {
             ports.outputByte(0xf7,1);
         }
         until([&]{return ports.capturedSize()==48;},"Repeated captures finish without stale data");
+    }
+}
+
+// A host can deliver a truncated echo of the same transfer before CoreMIDI.
+void testDirectInput(LoaderSession::WorkerHooks hooks,const char* directory,const char* midiPath,
+                     juce::AudioProcessor::WrapperType wrapper,bool safe) {
+    Peer peer;
+    auto backend=std::make_shared<SoftwareMidi>(peer);
+    juce::AudioProcessor::setTypeOfNextNewPlugin(wrapper);
+    U110Processor processor(backend,{},std::move(hooks));
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    processor.session.request(directory ? directory : fixturePath("synthetic"));
+    until([&]{return !processor.session.view().busy;},"AU fixture boot");
+    check(processor.session.view().loaded,"AU fixture ROMs loaded");
+    processor.prepareToPlay(48000,256);
+    juce::AudioBuffer<float> audio(2,256);
+    juce::MidiBuffer midi;
+    const auto render=[&](int blocks) {
+        while(blocks--) {
+            processor.processBlock(audio,midi);
+            midi.clear();
+            check(!processor.session.audioFault(),"Direct input keeps AU running");
+        }
+    };
+    render(1);
+    auto& ports=processor.nativeSysex;
+    ports.configure("virtual-input",{});
+    until([&]{return ports.view().inputOpen;},"Direct AU input opened");
+    ports.setSafePacing(safe);
+    const bool au=wrapper==juce::AudioProcessor::wrapperType_AudioUnit;
+    const juce::uint8 fragment[]={0xf0,0x41,0x0f};
+    if(au) midi.addEvent(fragment,3,0);
+    midi.addEvent(juce::MidiMessage::noteOn(1,60,juce::uint8(91)),1);
+    render(2);
+    const auto inject=[&](const u110::Bytes& bytes) {
+        backend->inject(juce::MidiMessage(bytes.data(),int(bytes.size())));
+    };
+    if(!midiPath) {
+        const u110::Bytes frame{0xf0,0x41,0x0f,0x23,0xf7};
+        inject(frame);
+        NativeSysexPorts::Packet packet;
+        check(ports.popInput(packet) && packet.size==frame.size() && !ports.view().inputError,
+              "Truncated AU event blocked the selected direct MIDI input");
+        LoaderSession::MemoryState live;
+        check(processor.session.nativeMemoryState(live) && live.memory.backup[0x100]==91,
+              "AU notes still reach firmware with direct SysEx selected");
+        for(int i=0;i<2;++i) midi.addEvent(frame.data(),int(frame.size()),255);
+        render(1);
+        check(!ports.hasPendingInput(),"Whole host echoes must not duplicate direct packets");
+        ports.configure({},"virtual-output");
+        until([&]{return ports.view().outputOpen;},"Direct input deselected");
+        midi.addEvent(fragment,3,0);
+        render(1);
+        for(int i=0;i<200 && !ports.view().inputError;++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        check(ports.view().inputError,"Host-only invalid input is still diagnosed");
+        return;
+    }
+    juce::FileInputStream stream(juce::File::createFileWithoutCheckingPath(juce::String::fromUTF8(midiPath)));
+    juce::MidiFile file;
+    check(stream.openedOk() && file.readFrom(stream),"Read external MIDI file");
+    u110::Bytes expected;
+    for(int t=0;t<file.getNumTracks();++t) {
+        const auto* track=file.getTrack(t);
+        for(int i=0;i<track->getNumEvents();++i) {
+            const auto& message=track->getEventPointer(i)->message;
+            const auto* bytes=message.getRawData();
+            if(message.isSysEx() && message.getRawDataSize()==138 && bytes[1]==0x41 &&
+               bytes[3]==0x23 && bytes[4]==0x12 && bytes[5]==1)
+                expected.insert(expected.end(),bytes,bytes+138);
+        }
+    }
+    const auto patch=u110::parsePatchFile(expected);
+    check(patch.temporary && patch.packets.size()==2,"One U-110 temporary patch required");
+    midi.addEvent(juce::MidiMessage::noteOff(1,60),0);
+    render(20);
+    const auto id=patch.packets.front().device;
+    const u110::Bytes request{0xf0,0x41,id,0x23,0x11,1,1,0,0,2,0,124,0xf7};
+    const auto query=[&] {
+        ports.clearCapture();
+        inject(request);
+        render(140);
+        for(int i=0;i<200 && ports.capturedSize()<expected.size();++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        check(ports.capturedSize()==expected.size(),"RQ1 readback timed out");
+        return ports.capturedSysex();
+    };
+    check(query()!=expected,"Fixture must start with a different patch");
+    for(const auto& packet:patch.packets) {
+        const auto bytes=u110::encodeSysex({packet});
+        if(au) midi.addEvent(bytes.data(),int(bytes.size()),0);
+        inject(bytes);
+        render(20);
+    }
+    render(60);
+    check(query()==expected,"Firmware readback must match both original DT1 messages");
+    check(ports.view().received==4 && !ports.view().inputError,"Two writes and two read requests");
+    std::cout<<"PASS: byte-exact firmware readback via simulated direct input, "
+             <<(au?"AU":"standalone")<<", safe pacing "<<(safe?"on":"off")<<"\n";
+}
+
+void testAuDirectInput(LoaderSession::WorkerHooks hooks,const char* directory,const char* midiPath) {
+    testDirectInput(std::move(hooks),directory,midiPath,juce::AudioProcessor::wrapperType_AudioUnit,false);
+    if(midiPath) {
+        testDirectInput({},directory,midiPath,juce::AudioProcessor::wrapperType_AudioUnit,true);
+        testDirectInput({},directory,midiPath,juce::AudioProcessor::wrapperType_Standalone,false);
     }
 }
 
@@ -158,6 +265,21 @@ void runNativePortTests(const char* directory,const char* factoryDump){
     backend->inject(juce::MidiMessage::noteOn(2,60,juce::uint8(100)));backend->inject(juce::MidiMessage(message,5));until([&]{return ports.view().received==1;},"Direct callback queues one SysEx frame");check(ports.popInput(packet) && packet.size==5 && packet.generation==1,"Only SysEx enters firmware FIFO");check(activity.snapshot().all==2 && activity.snapshot().channels[1]==1,"All direct inbound messages count toward indicators");
     check(ports.hostInput(message,5),"Host SysEx enters bounded FIFO");ports.audioGeneration(2);check(!ports.popInput(packet),"Boot generation discards old host input");
     for(unsigned i=0;i<128;++i)check(ports.hostInput(message,5),"Native host FIFO holds 128 complete frames");check(!ports.hostInput(message,5) && !ports.popInput(packet),"Overflow stops receive instead of applying queued fragments");ports.resetInput();until([&]{return !ports.view().inputError && ports.view().inputOpen;},"Reset reopens input");
+    if (directory) {
+        {
+            std::lock_guard<std::mutex> lock(backend->mutex);
+            check(backend->active && backend->callback, "Reset has reopened the direct input");
+            backend->callback->handlePartialSysexMessage(nullptr, message, 3, 0);
+            backend->callback->handleIncomingMidiMessage(nullptr, juce::MidiMessage::midiClock());
+        }
+        const auto end = Clock::now() + std::chrono::seconds(7);
+        while (!ports.view().inputError && Clock::now() < end)
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        check(ports.view().message.find("timed out") != std::string::npos,
+              "Partial direct input expires without F7 despite interleaved clock");
+        ports.resetInput();
+        until([&]{return !ports.view().inputError && ports.view().inputOpen;}, "Timeout reset");
+    }
     // Wait for the new epoch before accepting another transfer.
     std::this_thread::sleep_for(std::chrono::milliseconds(30));check(!ports.popInput(packet) && ports.hostInput(message,5) && ports.popInput(packet),"Reset drops previous transfer and accepts a new complete frame");check(ports.view().outputOpen,"Input reset retains output route");
     for(unsigned i=0;i<128;++i) {
@@ -237,6 +359,8 @@ void runNativePortTests(const char* directory,const char* factoryDump){
             }
             check(packet.size==2 && bool(packet.replayEnd)==(i==8191),"Short frames delivered in order");
         }
+        check(ports.fileReplayActive(),"Dequeue is not firmware completion");
+        ports.finishReplay(packet.replayEnd);
         check(!ports.fileReplayActive(),"Short-frame replay completes");
 #if JUCE_MAC
         const auto finished=heapStats().size_in_use;
@@ -393,6 +517,7 @@ void runNativePortTests(const char* directory,const char* factoryDump){
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         check(processor.nativeSysex.filePacketsDelivered()==deliveredBefore+128,"All factory file packets reach the live UART path");
+        while(processor.nativeSysex.fileReplayActive() && Clock::now()<deadline)pump(25);
         const auto activityAfter=processor.midiActivity.snapshot();
         check(!processor.nativeSysex.fileReplayActive() && activityAfter.all==activityBefore.all+128 && activityAfter.channels==activityBefore.channels,
               "Every replayed packet flashes the global MIDI light and receiving clears after delivery");

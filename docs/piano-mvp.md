@@ -78,8 +78,8 @@ The LCD is a native boot snapshot; dynamic hardware editing/activity is future w
 
 ## Using the build
 
-The bundles require Apple Silicon and macOS 27.2 or newer, matching the current
-build SDK/deployment target. The supplied Standalone application needs no DAW
+The historical piano MVP required Apple Silicon and macOS 27.2 or newer.
+For the current universal build see [installation](installation.md). The supplied Standalone application needs no DAW
 installation: open it, choose the ROM folder, wait for Piano ready, then Audition.
 Use its audio/MIDI settings if your output device or MIDI input needs selecting.
 For a DAW, load the AU or VST3 on an instrument track and send MIDI to that track.

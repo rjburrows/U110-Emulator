@@ -29,6 +29,8 @@ public:
     void panic() noexcept {muted=true;auditionHeld=false;}
     MidiAction midi(const std::uint8_t*,std::size_t) noexcept;
     bool sysex(const std::uint8_t*,std::size_t) noexcept;
+    std::uint64_t midiCableEnd() const noexcept {return machine->midiCableEnd();}
+    std::uint64_t cycles() const noexcept {return machine->state().cycles;}
     bool firmwareWorkPending() const noexcept {return !muted && machine->firmwareWorkPending();}
     bool takeMidiOut(std::uint8_t& value) noexcept {return machine->takeMidiOut(value);}
     bool audition(bool) noexcept;

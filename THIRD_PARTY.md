@@ -88,3 +88,12 @@ it does not modify the LP import. See `docs/panel-responsiveness.md` for the
 firmware reproduction, restricted transfer profile and unmeasured hardware limits.
 The discarded-operand CPU fault causing excessive native release is corrected;
 complete native timing, tuning and host integration remain separate work.
+
+## U-110 preview integration
+
+The private JUCE MIDI assembly and regression tests adapt MIDI Vintage D-20
+commit a4a6e66 under AGPLv3. The U-110 version uses 266-byte frames.
+See patches/juce-8.0.15/NOTICE.md, tools/prepare_midi.py and docs/upstream.md
+for the full set of local changes, including cmake/HostedMouse.cmake.
+
+The packaging script, Windows installer template and manual workflow adapt MIDI Vintage D-20 commit a4a6e66 under AGPLv3.

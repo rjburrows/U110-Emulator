@@ -40,6 +40,7 @@ public:
     std::uint64_t panelRevision() const noexcept;
     BatteryImage batteryImage() const noexcept;
     std::uint64_t batteryRevision() const noexcept;
+    std::uint64_t midiCableEnd() const noexcept;
     bool firmwareWorkPending() const noexcept;
     bool render(float* left,float* right,std::size_t count,double sampleRate);
     // Optional six linear pre-master dry streams. dryValid is false for an

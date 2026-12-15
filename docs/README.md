@@ -4,9 +4,11 @@ The three emulators run original Roland firmware using ROMs supplied by the user
 
 The U-110 combines six firmware-controlled parts with native PCM playback. The host exposes independent dry outputs. Service-program completion for the effect controls and audible chorus/tremolo are separate milestones.
 
-Start with [First sound in the project README](../README.md#first-sound).
+Start with [installation](installation.md), [known limitations](known-limitations.md) and [copyright and licences](licensing.md).
 
 ## Using the instrument
+
+- [Startup default and session priority](startup-defaults.md)
 
 - [U-110 drawn front panel (0.0.8)](front-panel.md)
 - [Native panel and internal patches — 0.0.17](panel-patches.md)
