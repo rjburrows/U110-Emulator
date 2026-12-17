@@ -36,6 +36,7 @@ public:
     bool audition(bool) noexcept;
     // Optional outputs are linear, before master trim/soft saturation; not host buses.
     void render(float*,float*,std::size_t,double,float,float* const* dryOutputs=nullptr,bool* dryValid=nullptr) noexcept;
+    const ProbeResult& audioState() const noexcept {return machine->state();} // Audio owner only.
     ProbeResult snapshot() const {return machine->snapshot();} // worker/tests only
     int fault() const noexcept {return static_cast<int>(error.load(std::memory_order_relaxed));}
     std::uint64_t panelRevision() const noexcept {return machine->panelRevision();}

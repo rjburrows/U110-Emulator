@@ -27,8 +27,31 @@ int main(int argc,char** argv) {
         for (unsigned t=1;t<=12000;t+=37) check(sliced.advanceTo(t),"Arbitrary slices preserve instruction overshoot");
         sliced.advanceTo(12000);
         check(a.str()==b.str() && whole.snapshot().cpuRegistersSha256==sliced.snapshot().cpuRegistersSha256 && whole.state().memory.backup==sliced.state().memory.backup,"Sliced and unsliced CPU/device histories match");
-        check(whole.state().memory.backup[0x100]==0xff && whole.state().cardSense.reads>1 && rom==original,"Native firmware reads documented empty-slot level without a ROM patch");
-        opt.modelCardSense=false;auto old=u110::probe(rom,opt,c);
+        check(whole.state().memory.backup[0x100] == 0xff && whole.state().cardSense.reads > 1 &&
+                  rom == original,
+              "Native firmware reads documented empty-slot level without a ROM patch");
+        {
+            auto fast = opt;
+            fast.traceLimit = 0;
+            std::ostringstream quiet;
+            u110::Machine untraced(rom, fast, quiet);
+            check(untraced.advanceTo(12000) && untraced.state().instructions == whole.state().instructions &&
+                      untraced.snapshot().cpuRegistersSha256 == whole.snapshot().cpuRegistersSha256 &&
+                      untraced.state().traceEvents == 0,
+                  "Trace-free fetch preserves CPU execution");
+            check(!untraced.advanceTo(24000, untraced.state().instructions) &&
+                      untraced.state().reason == "instruction_budget",
+                  "Trace-free execution retains instruction guard");
+            fast.modelCardSense = false;
+            fast.modelPlayback = true;
+            auto disabled = program({0x27, 0xfe});
+            u110::Machine noPlayback(disabled, fast, quiet);
+            check(noPlayback.advanceTo(12000) && !noPlayback.state().modelPlayback &&
+                      noPlayback.state().playback.frames == 0,
+                  "Disabled playback has no scheduled sample deadline");
+        }
+        opt.modelCardSense = false;
+        auto old = u110::probe(rom, opt, c);
         check(old.device=="port1_unresolved_input" && old.pc==0x2080,"Historical full-byte refusal is preserved");
         rom=program({0xb1,9,0x11,0xb1,5,0x0e,0xb1,0x80,0x0e,0xb0,7,0x20,0xc7,1,0,0x21,0x20,0x27,0xf6});opt.modelCardSense=true;
         std::ostringstream uartLog;u110::Machine uart(rom,opt,uartLog);

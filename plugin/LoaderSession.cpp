@@ -382,7 +382,12 @@ void LoaderSession::publishNativeState() noexcept {
         return;
     const auto revision = audio->native->batteryRevision();
     if (audio->generation != publishedMemoryGeneration || revision != publishedMemoryRevision) {
-        if (liveMemory.publish({audio->native->batteryImage(), audio->generation})) {
+        if (liveMemory.publishWith([&](MemoryState& slot) noexcept {
+                const auto& memory = audio->native->audioState().memory;
+                slot.memory.backup = memory.backup;
+                slot.memory.external = memory.external;
+                slot.generation = audio->generation;
+            })) {
             publishedMemoryGeneration = audio->generation;
             publishedMemoryRevision = revision;
         }
@@ -428,7 +433,30 @@ void LoaderSession::renderAudio(float* left, float* right, std::size_t n, double
     }
     audio->native->render(left, right, n, rate, gain, dryOutputs, dryValid);
     const int code = audio->native->fault();
-    fault.store(code, std::memory_order_relaxed);
+    if (code != fault.load(std::memory_order_relaxed)) {
+        if (code) {
+            const auto& state = audio->native->audioState();
+            faultDetails.publishWith([&](FaultDetails& out) noexcept {
+                const auto copy = [](auto& dest, const std::string& text) {
+                    const auto size = std::min(text.size(), dest.size() - 1);
+                    std::copy_n(text.data(), size, dest.data());
+                    dest[size] = 0;
+                };
+                out.code = code;
+                out.pc = state.pc;
+                out.address = state.address;
+                out.overruns = state.midiOverruns;
+                out.disabledDrops = state.midiDisabledDrops;
+                if (state.reason == "cycle_budget")
+                    out.reason[0] = 0;
+                else
+                    copy(out.reason, state.reason);
+                copy(out.operation, state.operation);
+                copy(out.device, state.device);
+            });
+        }
+        fault.store(code, std::memory_order_release);
+    }
     // After sustained healthy playback a later fault starts a new incident.
     if (!code && triedWarm.load(std::memory_order_relaxed) && rate > 0) {
         healthyAfterWarm += double(n) / rate;
@@ -868,6 +896,47 @@ struct RestorePlan {
     }
 };
 
+// Own the candidate until the worker checks the request generation. Card-only
+// updates share the base image and deliberately do not boot a replacement CPU.
+struct PreparedMedia {
+    std::shared_ptr<const u110::NativeRoms> roms, base;
+    PcmCardImages cards;
+    std::unique_ptr<u110::NativeEngine> engine;
+    std::shared_ptr<u110::ProbeResult> boot;
+    void prepareBoot(const u110::BatteryImage* memory) {
+        engine = std::make_unique<u110::NativeEngine>(roms, memory);
+        boot = std::make_shared<u110::ProbeResult>(engine->snapshot());
+    }
+    void prepareCardChange(RestorePlan& plan, const u110::PcmCardSlots& active, const PcmCardImages& images,
+                           std::optional<unsigned> slot,
+                           const std::shared_ptr<const u110::NativeRoms>& original) {
+        cards = prepareCards(plan.cards, active, images, slot);
+        roms = u110::withPcmCards(original, cards, plan.cards);
+    }
+    void load(const std::string& directory, const std::string& requestedVersion,
+              std::vector<std::string>& versions, std::string& selectedVersion, LoaderSession::RomLoad source,
+              const std::string& activeVersion, const LoaderSession::WorkerHooks& workerHooks,
+              RestorePlan& plan, const u110::PcmCardSlots& activeCards, const PcmCardImages& cardImages) {
+        base = workerHooks.loadRoms
+                   ? workerHooks.loadRoms(directory, requestedVersion, versions, selectedVersion)
+                   : loadNativeRoms(directory, requestedVersion, versions, selectedVersion);
+        plan.select(source, selectedVersion, activeVersion, workerHooks);
+        try {
+            // Check external images again even if the same paths are mounted.
+            cards = prepareCards(plan.cards, activeCards, plan.gain ? PcmCardImages{} : cardImages, {});
+            roms = u110::withPcmCards(base, cards, plan.cards);
+            prepareBoot(plan.memory.get());
+        } catch (const std::exception& problem) {
+            if (source == LoaderSession::RomLoad::UserDefault || !plan.gain)
+                throw;
+            plan.fallback(problem.what());
+            cards = {};
+            roms = base;
+            prepareBoot(nullptr);
+        }
+    }
+};
+
 bool commitFolderSafely(const std::function<bool()>& commit) noexcept {
     try {
         return commit && commit();
@@ -876,6 +945,29 @@ bool commitFolderSafely(const std::function<bool()>& commit) noexcept {
     }
 }
 } // namespace
+
+// Called with the state mutex held after the candidate has been published.
+void LoaderSession::completeRestore(SysexFileAction action, const std::string& directory,
+                                    std::vector<std::string> versions, std::string selectedVersion,
+                                    const std::string& operationMessage, std::optional<RestoreOrigin> origin,
+                                    bool saveConfiguration,
+                                    const std::function<bool()>& commitConfiguration) {
+    state.activeDirectory = directory;
+    state.firmwareVersions = state.loaded ? std::move(versions) : std::vector<std::string>{};
+    state.firmwareVersion = state.loaded ? std::move(selectedVersion) : std::string{};
+    state.message =
+        (action == SysexFileAction::Import || action == SysexFileAction::ImportBytes) ? operationMessage
+        : state.loaded ? "U-110 ready. Panel controls, patch bank and firmware MIDI routing are active."
+                       : "Choose the folder containing your U-110 firmware and four internal wave ROMs.";
+    if (action == SysexFileAction::Load || action == SysexFileAction::ColdBoot ||
+        action == SysexFileAction::WarmBoot || action == SysexFileAction::Restart)
+        state.previousState = state.loaded ? std::move(origin) : std::nullopt;
+    finishRestore(true);
+    if (saveConfiguration && !commitFolderSafely(commitConfiguration)) {
+        state.failure = LoaderFailure::SaveConfiguration;
+        state.message = "Could not save the default ROM folder.";
+    }
+}
 
 void LoaderSession::run() {
     std::shared_ptr<const u110::NativeRoms> nativeRoms, baseRoms;
@@ -972,52 +1064,21 @@ void LoaderSession::run() {
             }
             auto candidate = std::make_unique<AudioSlot>();
             candidate->generation = generation;
-            std::shared_ptr<u110::ProbeResult> boot;
+            PreparedMedia media;
             std::string error, operationMessage;
             u110::Bytes exportBytes;
-            std::shared_ptr<const u110::NativeRoms> preparedRoms, preparedBase;
-            PcmCardImages preparedCards;
             CardChangeResult cardChange;
-            const auto prepareBoot = [&](const u110::BatteryImage* memory) {
-                candidate->native = std::make_unique<u110::NativeEngine>(preparedRoms, memory);
-                boot = std::make_shared<u110::ProbeResult>(candidate->native->snapshot());
-            };
             const auto requireTransferMemory = [&] {
                 if (!nativeRoms || !plan.memory)
                     throw std::runtime_error("Load the U-110 ROMs before using SysEx files");
-            };
-            const auto prepareRomLoad = [&] {
-                preparedBase =
-                    workerHooks.loadRoms
-                        ? workerHooks.loadRoms(directory, requestedVersion, versions, selectedVersion)
-                        : loadNativeRoms(directory, requestedVersion, versions, selectedVersion);
-                plan.select(source, selectedVersion, activeVersion, workerHooks);
-                try {
-                    // Check external images again even if the same paths are mounted.
-                    preparedCards =
-                        prepareCards(plan.cards, activeCards, plan.gain ? PcmCardImages{} : cardImages, {});
-                    preparedRoms = u110::withPcmCards(preparedBase, preparedCards, plan.cards);
-                    prepareBoot(plan.memory.get());
-                } catch (const std::exception& problem) {
-                    if (source == RomLoad::UserDefault || !plan.gain)
-                        throw;
-                    plan.fallback(problem.what());
-                    preparedCards = {};
-                    preparedRoms = preparedBase;
-                    prepareBoot(nullptr);
-                }
-            };
-            const auto prepareCardChange = [&] {
-                preparedCards = prepareCards(plan.cards, activeCards, cardImages, changedCard);
-                preparedRoms = u110::withPcmCards(baseRoms, preparedCards, plan.cards);
             };
             const auto prepareImport = [&] {
                 requireTransferMemory();
                 const auto bytes = action == SysexFileAction::Import ? readSysex(filePath) : *transferBytes;
                 const auto contents = u110::parsePatchFile(bytes);
                 const auto memory = u110::importPatchFile(*nativeRoms, *plan.memory, bytes);
-                preparedRoms = nativeRoms;
-                prepareBoot(&memory);
+                media.roms = nativeRoms;
+                media.prepareBoot(&memory);
                 operationMessage = contents.temporary
                                        ? "Imported temporary patch. Ready to play."
                                        : "Imported " + std::to_string(contents.patches) +
@@ -1028,16 +1089,17 @@ void LoaderSession::run() {
                 case SysexFileAction::Load:
                     if (directory.empty())
                         break;
-                    prepareRomLoad();
+                    media.load(directory, requestedVersion, versions, selectedVersion, source, activeVersion,
+                               workerHooks, plan, activeCards, cardImages);
                     break;
                 case SysexFileAction::ColdBoot:
                 case SysexFileAction::WarmBoot:
                 case SysexFileAction::Restart:
-                    preparedRoms = nativeRoms;
-                    prepareBoot(plan.memory.get());
+                    media.roms = nativeRoms;
+                    media.prepareBoot(plan.memory.get());
                     break;
                 case SysexFileAction::CardChange:
-                    prepareCardChange();
+                    media.prepareCardChange(plan, activeCards, cardImages, changedCard, baseRoms);
                     break;
                 case SysexFileAction::Import:
                 case SysexFileAction::ImportBytes: {
@@ -1067,6 +1129,7 @@ void LoaderSession::run() {
                 if (action == SysexFileAction::CardChange)
                     cardChange = {CardChangeResult::Status::Failed, generation, error, {}};
             }
+            candidate->native = std::move(media.engine);
             const bool exportFile =
                 action == SysexFileAction::ExportPatch || action == SysexFileAction::ExportBank;
             std::optional<StagedSysex> stagedExport;
@@ -1128,8 +1191,8 @@ void LoaderSession::run() {
                     state.message = operationMessage;
                 } else if (changedCard) {
                     state.cards = std::move(plan.cards);
-                    cardImages = std::move(preparedCards);
-                    nativeRoms = std::move(preparedRoms);
+                    cardImages = std::move(media.cards);
+                    nativeRoms = std::move(media.roms);
                     candidate->cardRoms = nativeRoms;
                     candidate->generation = state.memoryGeneration;
                     delete readyCards.exchange(candidate.release(), std::memory_order_acq_rel);
@@ -1151,35 +1214,22 @@ void LoaderSession::run() {
                         committedGain = RestoreGain{generation, *plan.gain};
                     if (finishedRestore && finishedRestore->gain)
                         committedGain = RestoreGain{generation, *finishedRestore->gain};
-                    nativeRoms = std::move(preparedRoms);
+                    nativeRoms = std::move(media.roms);
                     if (action != SysexFileAction::WarmBoot)
                         triedWarm.store(false);
-                    publishEngine(std::move(candidate), std::move(boot), std::move(memory), plan.generation);
+                    publishEngine(std::move(candidate), std::move(media.boot), std::move(memory),
+                                  plan.generation);
                     if (action == SysexFileAction::Load) {
                         if (directory.empty())
                             for (auto& slot : plan.cards)
                                 slot.mounted = false;
                         state.cards = std::move(plan.cards);
-                        cardImages = std::move(preparedCards);
-                        baseRoms = std::move(preparedBase);
+                        cardImages = std::move(media.cards);
+                        baseRoms = std::move(media.base);
                     }
-                    state.activeDirectory = directory;
-                    state.firmwareVersions = state.loaded ? std::move(versions) : std::vector<std::string>{};
-                    state.firmwareVersion = state.loaded ? std::move(selectedVersion) : std::string{};
-                    state.message =
-                        (action == SysexFileAction::Import || action == SysexFileAction::ImportBytes)
-                            ? operationMessage
-                        : state.loaded
-                            ? "U-110 ready. Panel controls, patch bank and firmware MIDI routing are active."
-                            : "Choose the folder containing your U-110 firmware and four internal wave ROMs.";
-                    if (action == SysexFileAction::Load || action == SysexFileAction::ColdBoot ||
-                        action == SysexFileAction::WarmBoot || action == SysexFileAction::Restart)
-                        state.previousState = state.loaded ? std::move(plan.origin) : std::nullopt;
-                    finishRestore(true);
-                    if (saveConfiguration && !commitFolderSafely(commitConfiguration)) {
-                        state.failure = LoaderFailure::SaveConfiguration;
-                        state.message = "Could not save the default ROM folder.";
-                    }
+                    completeRestore(action, directory, std::move(versions), std::move(selectedVersion),
+                                    operationMessage, std::move(plan.origin), saveConfiguration,
+                                    commitConfiguration);
                 }
             }
         } catch (...) {

@@ -2,6 +2,7 @@
 #include "sysex_live.h"
 #include <chrono>
 #include <system_error>
+#include <cstdio>
 
 #include "MidiQueue.h"
 
@@ -98,7 +99,46 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
     ReplayReader readReplay;
     WorkerWake fileWake;
     std::thread fileWorker;
-    enum class FileResult { None, Queued, Invalid };
+    enum class FileResult {
+        None,
+        Queued,
+        Unreadable,
+        Empty,
+        TooLarge,
+        TooMany,
+        Start,
+        End,
+        Status,
+        Oversize,
+        Memory
+    };
+    static const char* fileMessage(FileResult result) {
+        switch (result) {
+        case FileResult::Unreadable:
+            return "Cannot read SysEx file. Check access and try again.";
+        case FileResult::Empty:
+            return "SysEx file is empty.";
+        case FileResult::TooLarge:
+            return "SysEx file exceeds 1 MiB.";
+        case FileResult::TooMany:
+            return "SysEx file exceeds 8192 packets.";
+        case FileResult::Start:
+            return "Missing F0. Select a raw .syx file.";
+        case FileResult::End:
+            return "Incomplete SysEx packet. Missing F7.";
+        case FileResult::Status:
+            return "Unexpected MIDI status inside SysEx packet.";
+        case FileResult::Oversize:
+            return "SysEx file packet exceeds 266 bytes.";
+        case FileResult::Memory:
+            return "Insufficient memory for SysEx file playback.";
+        case FileResult::Queued:
+            return "SysEx file queued.";
+        case FileResult::None:
+            return "";
+        }
+        return "";
+    }
     FileResult fileResult = FileResult::None;
     std::uint64_t replayGeneration = 0;
     std::size_t replayOffset = 0;
@@ -114,6 +154,9 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
         return replayGeneration == generation.load() && replayEpoch == inputEpoch.load() && !inputFailed() &&
                completedReplay.load() != replayId;
     }
+    // Worker-owned context survives the exception until the next view update.
+    const char* operation = "open MIDI ports";
+    std::array<char, 192> backendFailure{};
     std::thread worker;
     Impl(MidiActivity& indicators, std::shared_ptr<MidiTransferBackend> driver, WorkerWake* idle,
          ReplayReader reader)
@@ -182,20 +225,30 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
             wake.signal();
         }
     }
-    static bool describeFrames(const std::vector<std::uint8_t>& bytes, std::vector<std::uint16_t>& lengths) {
-        if (bytes.empty() || bytes.size() > fileLimit)
-            return false;
+    static FileResult describeFrames(const std::vector<std::uint8_t>& bytes,
+                                     std::vector<std::uint16_t>& lengths) {
+        if (bytes.empty())
+            return FileResult::Empty;
+        if (bytes.size() > fileLimit)
+            return FileResult::TooLarge;
         for (std::size_t offset = 0; offset < bytes.size();) {
             const auto start = offset;
-            if (lengths.size() == 8192 || bytes[offset++] != 0xf0)
-                return false;
-            while (offset < bytes.size() && bytes[offset] < 0x80)
+            if (lengths.size() == 8192)
+                return FileResult::TooMany;
+            if (bytes[offset++] != 0xf0)
+                return FileResult::Start;
+            while (offset < bytes.size() && bytes[offset] < 0x80) {
+                if (offset - start >= maxSysExPacketBytes - 1)
+                    return FileResult::Oversize;
                 ++offset;
-            if (offset == bytes.size() || bytes[offset++] != 0xf7 || offset - start > maxSysExPacketBytes)
-                return false;
+            }
+            if (offset == bytes.size() || bytes[offset] == 0xf0)
+                return FileResult::End;
+            if (bytes[offset++] != 0xf7)
+                return FileResult::Status;
             lengths.push_back(static_cast<std::uint16_t>(offset - start));
         }
-        return true;
+        return FileResult::Queued;
     }
     void releaseReplay() {
         decltype(replay){}.swap(replay);
@@ -205,11 +258,15 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
     static std::vector<std::uint8_t> readReplayFile(const juce::File& file) {
         juce::FileInputStream stream(file);
         const auto length = stream.getTotalLength();
-        if (!stream.openedOk() || length <= 0 || length > juce::int64(fileLimit))
+        if (!stream.openedOk() || length < 0)
+            throw FileResult::Unreadable;
+        if (!length)
             return {};
+        if (length > juce::int64(fileLimit))
+            throw FileResult::TooLarge;
         std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
         if (stream.read(bytes.data(), int(length)) != length)
-            return {};
+            throw FileResult::Unreadable;
         return bytes;
     }
 
@@ -230,10 +287,14 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
 
             std::vector<std::uint8_t> bytes;
             std::vector<std::uint16_t> lengths;
-            bool valid = false;
+            auto result = FileResult::Unreadable;
             try {
                 bytes = readReplay(file);
-                valid = describeFrames(bytes, lengths);
+                result = describeFrames(bytes, lengths);
+            } catch (FileResult error) {
+                result = error;
+            } catch (const std::bad_alloc&) {
+                result = FileResult::Memory;
             } catch (...) {
                 // The replay failed. Keep the live MIDI worker running.
             }
@@ -241,13 +302,13 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
                 std::lock_guard<std::mutex> lock(mutex);
                 if (stopping.load() || ticket != replayId || !fileReplayActive())
                     continue;
-                if (valid) {
+                if (result == FileResult::Queued) {
                     replay = std::move(bytes);
                     frameLengths = std::move(lengths);
                 } else {
                     completedReplay.store(ticket);
                 }
-                fileResult = valid ? FileResult::Queued : FileResult::Invalid;
+                fileResult = result;
             }
             wake.signal();
         }
@@ -268,10 +329,8 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
     }
     void refillReplayQueue(std::string& message) {
         std::lock_guard<std::mutex> lock(mutex);
-        if (fileResult == FileResult::Queued && fileReplayActive())
-            message = "SysEx file queued.";
-        if (fileResult == FileResult::Invalid)
-            message = "Could not read the SysEx file. Check its framing and size.";
+        if (fileResult != FileResult::None && (fileResult != FileResult::Queued || fileReplayActive()))
+            message = fileMessage(fileResult);
         fileResult = FileResult::None;
         if (!replay.empty() && !fileReplayActive())
             releaseReplay();
@@ -321,6 +380,7 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
 
     void closeInput(std::unique_ptr<MidiInputConnection>& input) {
         accepting.store(false, std::memory_order_release);
+        operation = "close MIDI input";
         if (input)
             input->stop();
         input.reset();
@@ -343,8 +403,10 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
             outputFault.store(PortFault::None);
             nextSend = Clock::now();
         }
+        operation = "open MIDI input";
         if (request.input.isNotEmpty())
             input = backend->openInput(request.input, this);
+        operation = "open MIDI output";
         if (request.reconfigure && request.output.isNotEmpty())
             output = backend->openOutput(request.output);
 
@@ -365,6 +427,7 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
             message = "Input reset. Replay the complete transfer.";
         }
         lock.unlock();
+        operation = "start MIDI input";
         if (startInput)
             input->start();
     }
@@ -402,16 +465,19 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
                 }
                 if (Clock::now() - lastPorts >= std::chrono::milliseconds(500)) {
                     lastPorts = Clock::now();
+                    operation = "check MIDI input";
                     if (input && !backend->available(request.input, true)) {
                         closeInput(input);
                         inputFault.store(PortFault::Disconnected);
                     }
+                    operation = "check MIDI output";
                     if (output && !backend->available(request.output, false)) {
                         outputReady.store(false);
                         output.reset();
                         outputFault.store(PortFault::Disconnected);
                     }
                 }
+                operation = "queue SysEx file";
                 refillReplayQueue(message);
                 RoutedFrame pending;
                 for (unsigned i = 0;
@@ -424,12 +490,14 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
                         std::lock_guard<std::mutex> lock(mutex);
                         if (pending.generation != generation.load(std::memory_order_acquire))
                             continue;
+                        operation = "capture MIDI output";
                         appendCapture(pending);
                         send = output && outputReady.load() && pending.epoch == epoch.load();
                     }
                     // Only this worker owns the connection. An in-flight send stays
                     // on the old route even if the UI selects a new one now.
                     if (send) {
+                        operation = "send MIDI output";
                         output->send(juce::MidiMessage(frame.bytes.data(), int(frame.size)));
                         ++sent;
                         nextSend =
@@ -451,6 +519,9 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
                         status.clear();
                     status += faultMessage(outFault, false);
                 }
+                if ((inFault == PortFault::BackendError || outFault == PortFault::BackendError) &&
+                    backendFailure[0])
+                    status = backendFailure.data();
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     state = {wantedIn,
@@ -474,6 +545,15 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
                         0,
                         int(std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()).count())));
             } catch (...) {
+                try {
+                    throw;
+                } catch (const std::exception& error) {
+                    std::snprintf(backendFailure.data(), backendFailure.size(),
+                                  "Cannot %s. Reselect ports. %.110s", operation, error.what());
+                } catch (...) {
+                    std::snprintf(backendFailure.data(), backendFailure.size(), "Cannot %s. Reselect ports.",
+                                  operation);
+                }
                 // Drop the failed route, retain capture and allow reconfiguration.
                 accepting.store(false);
                 outputReady.store(false);
@@ -581,13 +661,18 @@ bool NativeSysexPorts::popInput(Packet& packet) noexcept {
     auto* fileQueue = impl->publishedFileQueue.load(std::memory_order_acquire);
     if (!fileQueue)
         return false;
+    // One refill notification covers all obsolete packets drained in this call.
+    bool consumed = false;
     for (unsigned i = 0; i < packetQueueCapacity && fileQueue->pop(packet); ++i) {
-        impl->wake.signal();
+        consumed = true;
         if (currentPacket()) {
+            impl->wake.signal();
             impl->fileDelivered.fetch_add(1, std::memory_order_relaxed);
             return true;
         }
     }
+    if (consumed)
+        impl->wake.signal();
     return false;
 }
 bool NativeSysexPorts::directInputSelected() const noexcept {
@@ -655,7 +740,7 @@ bool NativeSysexPorts::replayFile(std::vector<std::uint8_t> bytes) {
     const auto generation = impl->generation.load();
     const auto epoch = impl->inputEpoch.load();
     std::vector<std::uint16_t> lengths;
-    if (!Impl::describeFrames(bytes, lengths))
+    if (Impl::describeFrames(bytes, lengths) != Impl::FileResult::Queued)
         return false;
     {
         std::lock_guard<std::mutex> lock(impl->mutex);

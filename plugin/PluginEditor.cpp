@@ -527,9 +527,17 @@ void U110Editor::updateTools(int fault) {
     const auto layout = loaderProcessor.auxiliaryLayout.load();
     const auto deferred = loaderProcessor.deferredBlocks.load();
     const auto overflows = loaderProcessor.deferredOverflows.load();
-    const std::array<std::uint64_t, 9> values{current.loaded, std::uint64_t(fault), dry,    ports.received,
-                                              ports.sent,     audioDrops,           layout, deferred,
-                                              overflows};
+    const std::array<std::uint64_t, 11> values{current.loaded,
+                                               std::uint64_t(fault),
+                                               dry,
+                                               ports.received,
+                                               ports.sent,
+                                               audioDrops,
+                                               layout,
+                                               deferred,
+                                               overflows,
+                                               statusRevision,
+                                               loaderProcessor.session.warmRecoveryAttempted()};
     if (diagnostics.getText().isNotEmpty() && values == lastToolValues)
         return;
     lastToolValues = values;
@@ -545,10 +553,24 @@ void U110Editor::updateTools(int fault) {
                          : !layout                ? "Disabled in host"
                          : dry                    ? "Ready"
                                                   : "Unavailable (check effect mode)";
+    juce::String detail;
+    LoaderSession::FaultDetails info;
+    if (fault && loaderProcessor.session.readFault(info) && info.code == fault) {
+        detail = "\nPC 0x" + juce::String::toHexString(int(info.pc)) + "  " +
+                 juce::String::fromUTF8(info.reason.data());
+        if (info.operation[0])
+            detail += juce::String(" ") + juce::String::fromUTF8(info.operation.data()) + " " +
+                      juce::String::fromUTF8(info.device.data()) + " 0x" +
+                      juce::String::toHexString(int(info.address));
+        detail += "\nMIDI overruns " + juce::String(juce::int64(info.overruns)) + " | Disabled drops " +
+                  juce::String(juce::int64(info.disabledDrops)) +
+                  (loaderProcessor.session.warmRecoveryAttempted() ? " | Warm boot tried"
+                                                                   : " | Warm boot available");
+    }
     diagnostics.setText(
         juce::String("U-110 Emulator ") + JucePlugin_VersionString + "\nNative U-110 firmware | " +
             (current.loaded ? "ROMs loaded" : "ROMs not loaded") +
-            "\nAudio fault: " + u110::faultDescription(static_cast<u110::AudioFault>(fault)) +
+            "\nAudio fault: " + u110::faultDescription(static_cast<u110::AudioFault>(fault)) + detail +
             "\nOutput: " + outputSummary + "\nDry buses: " + routing +
             "\nDeferred blocks: " + juce::String(deferred) + " | Overflows: " + juce::String(overflows) +
             "\nDirect SysEx packets received: " + juce::String(juce::int64(ports.received)) +
@@ -648,7 +670,7 @@ void U110Editor::resized() {
     clearCapture.setBounds(352, 264, 160, 30);
     portStatus.setBounds(0, 296, 692, 22);
     toolsHeading.setBounds(0, 0, 692, 20);
-    diagnostics.setBounds(0, 30, 692, 190);
+    diagnostics.setBounds(0, 30, 692, 206);
     copyDiagnostics.setBounds(0, 238, 210, 32);
 }
 void U110Editor::paint(juce::Graphics& g) {

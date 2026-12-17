@@ -162,7 +162,14 @@ class LoaderSession {
         return idleReset.load(std::memory_order_acquire) && !readyIdleReset.load(std::memory_order_acquire);
     }
     bool warmRecoveryAttempted() const { return triedWarm.load(); }
-    int audioFault() const { return fault.load(std::memory_order_relaxed); }
+    struct FaultDetails {
+        std::array<char, 65> reason{}, operation{}, device{};
+        std::uint16_t pc = 0, address = 0;
+        std::uint64_t overruns = 0, disabledDrops = 0;
+        int code = 0;
+    };
+    bool readFault(FaultDetails& out) const noexcept { return faultDetails.read(out); }
+    int audioFault() const { return fault.load(std::memory_order_acquire); }
     void panelButton(unsigned button, bool down) noexcept;
     void cancelPanelButton(unsigned button) noexcept;
     void publishNativeState() noexcept;
@@ -189,6 +196,7 @@ class LoaderSession {
     AudioSlot* audio = nullptr; // callback-owned; reclaimed off the callback
     std::atomic<bool> panic{false};
     std::atomic<bool> nativeRestart{false};
+    NativeStateMailbox<FaultDetails> faultDetails;
     std::atomic<int> fault{0};
     std::atomic<bool> triedWarm{false};
     double healthyAfterWarm = 0; // Audio owner only.
@@ -239,6 +247,10 @@ class LoaderSession {
     std::uint64_t queueTransfer(SysexFileAction, std::shared_ptr<const u110::Bytes>);
     void retire(AudioSlot*) noexcept;
     void reclaim();
+    void completeRestore(SysexFileAction action, const std::string& directory,
+                         std::vector<std::string> versions, std::string selectedVersion,
+                         const std::string& operationMessage, std::optional<RestoreOrigin> origin,
+                         bool saveConfiguration, const std::function<bool()>& commitConfiguration);
     void run();
     void reportOperationFailure(SysexFileAction, RomLoad, const std::string&);
     void publishEngine(std::unique_ptr<AudioSlot>, std::shared_ptr<u110::ProbeResult>,

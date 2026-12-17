@@ -63,6 +63,10 @@ void testMidiWorkerRecovery() {
     backend->throwOnOpen=true;
     ports.configure("virtual-input","virtual-output");
     until([&]{return ports.view().inputError;},"MIDI exception is reported");
+    const auto failure=ports.view().message;
+    check(failure.find("open MIDI input")!=std::string::npos &&
+          failure.find("MIDI backend exception")!=std::string::npos,
+          "Preserve backend error and operation before retry");
     ports.configure("virtual-input","virtual-output");
     until([&]{return ports.view().inputOpen && ports.view().outputOpen;},"MIDI worker recovers");
     ports.audioGeneration(1);
@@ -417,9 +421,42 @@ void runNativePortTests(const char* directory,const char* factoryDump){
         delayed.outputByte(0x41,4);
         delayed.outputByte(0xf7,4);
         for(auto byte:message) delayed.outputByte(byte,4);
-        until([&]{return delayed.capturedSize()==sizeof(message);},"Clear Capture discards a pre-clear partial frame");
-        until([&]{return readFinished.load();},"Cancelled file read finishes");
-        check(!delayed.fileReplayActive() && !delayed.popInput(packet),"A route change discards a late file-read result");
+        until([&] { return delayed.capturedSize() == sizeof(message); },
+              "Clear Capture discards a pre-clear partial frame");
+        until([&] { return readFinished.load(); }, "Cancelled file read finishes");
+        check(!delayed.fileReplayActive() && !delayed.popInput(packet),
+              "A route change discards a late file-read result");
+    }
+    // Exercise asynchronous error reporting without opening physical devices.
+    {
+        auto invalidFile = [&](u110::Bytes bytes, const char* expected) {
+            NativeSysexPorts reader(activity, backend, nullptr, [&](const juce::File&) { return bytes; });
+            reader.audioGeneration(1);
+            check(reader.queueReplayFile(
+                      juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("invalid.syx")),
+                  "Queue validation fixture");
+            until([&] { return reader.view().message.find(expected) != std::string::npos; },
+                  "Report distinct SysEx validation failure");
+            check(!reader.fileReplayActive() && !reader.popInput(packet), "Reject whole invalid file");
+        };
+        invalidFile({}, "empty");
+        invalidFile({0x41, 0xf7}, "Missing F0");
+        invalidFile({0xf0, 0x41}, "Missing F7");
+        invalidFile({0xf0, 0x90, 0xf7}, "Unexpected MIDI status");
+        invalidFile(u110::Bytes(NativeSysexPorts::fileLimit + 1), "1 MiB");
+        u110::Bytes oversized(267, 0);
+        oversized.front() = 0xf0;
+        oversized.back() = 0xf7;
+        invalidFile(oversized, "266 bytes");
+        NativeSysexPorts broken(activity, backend, nullptr, [](const juce::File&) -> u110::Bytes {
+            throw std::runtime_error("Read failed");
+        });
+        broken.audioGeneration(1);
+        check(broken.queueReplayFile(
+                  juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("broken.syx")),
+              "Queue read error fixture");
+        until([&] { return broken.view().message.find("Cannot read") != std::string::npos; },
+              "Distinguish file I/O failure from invalid data");
     }
     if(!directory){std::cout<<"PASS: "<<checks<<" bounded native port checks; no ROMs required\n";return;}
     Peer livePeer;auto liveBackend=std::make_shared<SoftwareMidi>(livePeer);U110Processor processor(liveBackend);check(!processor.session.requestBoot(false),"Boot requires loaded ROMs");processor.session.request(directory);until([&]{return !processor.session.view().busy;},"Native session loads");check(processor.session.view().loaded,"Native SysEx uses original ROMs");processor.prepareToPlay(48000,256);juce::AudioBuffer<float> audio(2,256);juce::MidiBuffer midi;

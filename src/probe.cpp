@@ -199,6 +199,7 @@ struct Machine::Impl {
     bool halted=false;
     double renderTicks=0;
     unsigned frameTicks=6000,frameDenominator=17;
+    std::uint64_t nextPcmTick=UINT64_MAX;
     std::uint64_t playbackTraceEvents=0;
     std::uint64_t registerTraceEvents=0;
     void envelopeTrace(const char* kind,unsigned voice) {
@@ -257,6 +258,7 @@ struct Machine::Impl {
     if (opt.diagnosticSpecialEnvelope && (!result.modelPlayback || opt.playbackFrameRate!=32000))
         throw std::runtime_error("Special-envelope diagnostic requires 32 kHz native playback");
     if (result.modelPlayback) {
+        nextPcmTick = (frameTicks + frameDenominator - 1) / frameDenominator;
         if (!rawWaves || rawWaves->size()!=0x400000) throw std::runtime_error("Playback needs the complete wave map");
         if(!decoded) {
             decodedWaves=decodeWaveMap(*rawWaves,opt.cardWaveBanks);
@@ -594,95 +596,163 @@ struct Machine::Impl {
             midiOut[midiOutWrite++%midiOut.size()]=v;
         }
     };
-    cpu.onFetch=[&](std::uint16_t pc) {
-        result.pc=pc;
-        const unsigned opcode=peek(pc)==0xfe?0x100+peek(std::uint16_t(pc+1)):peek(pc);
+    if (opt.registerTraceLimit || opt.traceLimit)
+        cpu.onFetch = [this](std::uint16_t pc) {
+            checkFetch(pc);
+            traceFetch(pc);
+        };
+    else
+        cpu.onFetch = [this](std::uint16_t pc) { checkFetch(pc); };
+    trace << "{\"type\":\"reset\",\"pc\":8320,\"clock_hz\":12000000,\"ram_initialization\":"
+          << jsonString(initialMemory ? "supplied_battery_image" : "zero_diagnostic_only") << ",\"scope\":"
+          << jsonString(result.modelCardSense       ? "stage1_card_sense_probe"
+                        : result.modelMuteInput     ? "stage1_mute_input_probe"
+                        : result.modelOutputControl ? "stage1_output_control_probe"
+                        : result.modelPort1         ? "stage1_port1_probe"
+                        : result.modelWaveRead      ? "stage1_wave_read_probe"
+                        : result.modelPanel         ? "stage1_panel_probe"
+                        : result.modelAnalog        ? "stage1_analog_probe"
+                        : result.modelLcd           ? "stage1_lcd_probe"
+                        : result.modelPcmInit       ? "stage1_pcm_init_probe"
+                        : result.modelBanks         ? "stage1_banked_ram_probe"
+                        : opt.modelBootIo           ? "stage1_bus_probe"
+                                                    : "strict_stage0_probe")
+          << "}\n";
+    }
+    void checkFetch(std::uint16_t pc) {
+        result.pc = pc;
+        const auto first = peek(pc);
+        const unsigned opcode = first == 0xfe ? 0x100 + peek(std::uint16_t(pc + 1)) : first;
         // The inherited core has no default switch arm. An unsupported dispatch can
         // otherwise loop forever without advancing its cycle counter.
-        if (!supportedOpcodes[opcode]) stop("unsupported_opcode","decode","cpu",pc,int(opcode));
-        if (result.instructions>=instructionLimit) stop("instruction_budget","fetch","cpu",pc);
+        if (!supportedOpcodes[opcode])
+            stop("unsupported_opcode", "decode", "cpu", pc, int(opcode));
+        if (result.instructions >= instructionLimit)
+            stop("instruction_budget", "fetch", "cpu", pc);
         ++result.instructions;
-        if(registerTraceEvents<opt.registerTraceLimit &&
-           std::find(opt.registerTracePcs.begin(),opt.registerTracePcs.end(),pc)!=opt.registerTracePcs.end()) {
-            trace << "{\"type\":\"cpu_registers\",\"ticks\":" << cpu.totalCycles() << ",\"pc\":" << pc << ",\"words\":{";
-            bool first=true;for(const auto a:opt.registerTraceWords) {
-                if(!first) trace << ',';first=false;
-                trace << '"' << unsigned(a) << "\":" << (unsigned(cpu.regFile[a])|(unsigned(cpu.regFile[a+1])<<8));
+    }
+    void traceFetch(std::uint16_t pc) {
+        if (registerTraceEvents < opt.registerTraceLimit &&
+            std::find(opt.registerTracePcs.begin(), opt.registerTracePcs.end(), pc) !=
+                opt.registerTracePcs.end()) {
+            trace << "{\"type\":\"cpu_registers\",\"ticks\":" << cpu.totalCycles() << ",\"pc\":" << pc
+                  << ",\"words\":{";
+            bool first = true;
+            for (const auto a : opt.registerTraceWords) {
+                if (!first)
+                    trace << ',';
+                first = false;
+                trace << '"' << unsigned(a)
+                      << "\":" << (unsigned(cpu.regFile[a]) | (unsigned(cpu.regFile[a + 1]) << 8));
             }
-            trace << "}}\n";++registerTraceEvents;
+            trace << "}}\n";
+            ++registerTraceEvents;
         }
-        if (result.traceEvents<opt.traceLimit) {
-            trace << "{\"type\":\"instruction\",\"index\":" << result.instructions << ",\"ticks\":" << cpu.totalCycles() << ",\"pc\":" << pc << "}\n";
+        if (result.traceEvents < opt.traceLimit) {
+            trace << "{\"type\":\"instruction\",\"index\":" << result.instructions
+                  << ",\"ticks\":" << cpu.totalCycles() << ",\"pc\":" << pc << "}\n";
             ++result.traceEvents;
         }
-    };
-    trace << "{\"type\":\"reset\",\"pc\":8320,\"clock_hz\":12000000,\"ram_initialization\":" << jsonString(initialMemory?"supplied_battery_image":"zero_diagnostic_only") << ",\"scope\":"
-          << jsonString(result.modelCardSense?"stage1_card_sense_probe":result.modelMuteInput?"stage1_mute_input_probe":result.modelOutputControl?"stage1_output_control_probe":result.modelPort1?"stage1_port1_probe":result.modelWaveRead?"stage1_wave_read_probe":result.modelPanel?"stage1_panel_probe":result.modelAnalog?"stage1_analog_probe":result.modelLcd?"stage1_lcd_probe":result.modelPcmInit?"stage1_pcm_init_probe":result.modelBanks?"stage1_banked_ram_probe":opt.modelBootIo?"stage1_bus_probe":"strict_stage0_probe") << "}\n";
     }
-    bool advance(std::uint64_t deadline,std::uint64_t instructions) {
-    if (halted) return false;
-    instructionLimit=instructions;
-    result.reason.clear();result.operation.clear();result.device.clear();result.address=0;result.value=-1;
-    try {
-        while (cpu.totalCycles()<deadline) {
-            if (result.modelPlayback) {
-                // Preserve historical 34kHz (6000/17 ticks); the explicit 32kHz
-                // tuning candidate uses 375 ticks. Physical divider unverified.
-                while ((result.playback.frames+1)*frameTicks<=cpu.totalCycles()*frameDenominator) {
-                    if(cardReconnectTick && cardReconnectTick<=cpu.totalCycles()) {
-                        cardReconnectTick=0;
-                        replacingCardBanks=0;
-                        updateCardPresence();
-                        for(unsigned voice=0;voice<32;++voice)updateCardVoice(voice);
-                    }
-                    const auto enabled=result.playback.enabledMask;
-                    if(missingCardVoices&enabled)
-                        stop("unmodeled_device","render","pcm_card_playback",0x1404);
-                    auto& voices=nextDryFrame().voices;
-                    playback->renderSample(voices);
-                    for(auto silent=(silentCardVoices|interruptedCardVoices)&enabled;silent;silent&=silent-1)
-                        voices[firstVoice(silent)]=0;
-                    if (opt.diagnosticSpecialEnvelope) advanceSpecialEnvelopes();
-                    std::int64_t sum=0;for (const auto value:voices) sum+=value;
-                    auto& pcm=result.playback;pcm.previousOutput=pcm.currentOutput;pcm.currentOutput=float(sum)/65536.f;++pcm.frames;
-                }
+    void advancePcm() {
+        // Preserve historical 34kHz (6000/17 ticks); the explicit 32kHz
+        // tuning candidate uses 375 ticks. Physical divider unverified.
+        while (cpu.totalCycles() >= nextPcmTick) {
+            if (cardReconnectTick && cardReconnectTick <= cpu.totalCycles()) {
+                cardReconnectTick = 0;
+                replacingCardBanks = 0;
+                updateCardPresence();
+                for (unsigned voice = 0; voice < 32; ++voice)
+                    updateCardVoice(voice);
             }
-            while (midiRead!=midiWrite && midiDeliveryTicks[midiRead%midiBytes.size()]<=cpu.totalCycles()) {
-                const auto index=midiRead++%midiBytes.size();
-                const auto byte=midiBytes[index];
-                // Completed MIDI cable bytes; the imported SBUF primitive has
-                // no framing/config gate of its own. Do not receive while RX is
-                // disabled or invent behavior for another baud/mode profile.
-                if (!(cpu.sp_con&8)) {++result.midiDisabledDrops;continue;}
-                if ((cpu.sp_con&3)!=1 || cpu.baud_reg!=0x8005) stop("unmodeled_device","receive","uart_receiver_profile",7,byte);
-                cpu.serialWrite(byte);++result.midiBytes;
-                if (result.deviceTraceEvents<opt.traceLimit) {
-                    trace << "{\"type\":\"midi_rx\",\"scheduled_ticks\":" << midiDeliveryTicks[index]
-                          << ",\"ticks\":" << cpu.totalCycles() << ",\"value\":" << unsigned(byte) << "}\n";
+            const auto enabled = result.playback.enabledMask;
+            if (missingCardVoices & enabled)
+                stop("unmodeled_device", "render", "pcm_card_playback", 0x1404);
+            auto& voices = nextDryFrame().voices;
+            playback->renderSample(voices);
+            for (auto silent = (silentCardVoices | interruptedCardVoices) & enabled; silent;
+                 silent &= silent - 1)
+                voices[firstVoice(silent)] = 0;
+            if (opt.diagnosticSpecialEnvelope)
+                advanceSpecialEnvelopes();
+            std::int64_t sum = 0;
+            for (const auto value : voices)
+                sum += value;
+            auto& pcm = result.playback;
+            pcm.previousOutput = pcm.currentOutput;
+            pcm.currentOutput = float(sum) / 65536.f;
+            ++pcm.frames;
+            // Round the absolute deadline, never each interval (34 kHz is fractional).
+            nextPcmTick = ((pcm.frames+1)*frameTicks + frameDenominator-1)/frameDenominator;
+        }
+    }
+    void deliverMidi() {
+        while (midiRead != midiWrite && midiDeliveryTicks[midiRead % midiBytes.size()] <= cpu.totalCycles()) {
+            const auto index = midiRead++ % midiBytes.size();
+            const auto byte = midiBytes[index];
+            // Completed MIDI cable bytes; the imported SBUF primitive has
+            // no framing/config gate of its own. Do not receive while RX is
+            // disabled or invent behavior for another baud/mode profile.
+            if (!(cpu.sp_con & 8)) {
+                ++result.midiDisabledDrops;
+                continue;
+            }
+            if ((cpu.sp_con & 3) != 1 || cpu.baud_reg != 0x8005)
+                stop("unmodeled_device", "receive", "uart_receiver_profile", 7, byte);
+            cpu.serialWrite(byte);
+            ++result.midiBytes;
+            if (result.deviceTraceEvents < opt.traceLimit) {
+                trace << "{\"type\":\"midi_rx\",\"scheduled_ticks\":" << midiDeliveryTicks[index]
+                      << ",\"ticks\":" << cpu.totalCycles() << ",\"value\":" << unsigned(byte) << "}\n";
+                ++result.deviceTraceEvents;
+            }
+        }
+    }
+    void advanceLcd() {
+        if (result.modelLcd) {
+            if (!opt.lcdCompletionIrq)
+                result.lcd.advanceTime(cpu.totalCycles());
+            if (opt.lcdCompletionIrq && result.lcd.takeReadyEdge(cpu.totalCycles())) {
+                cpu.keyboardInterrupt();
+                if (result.deviceTraceEvents < opt.traceLimit) {
+                    trace << "{\"type\":\"lcd_ready_irq\",\"scheduled_ticks\":" << result.lcd.lastCompletion
+                          << ",\"ticks\":" << cpu.totalCycles() << ",\"pc\":" << cpu.pc() << "}\n";
                     ++result.deviceTraceEvents;
                 }
             }
-            if (result.modelLcd) {
-                result.lcd.advanceTime(cpu.totalCycles());
-                if (opt.lcdCompletionIrq && result.lcd.takeReadyEdge(cpu.totalCycles())) {
-                    cpu.keyboardInterrupt();
-                    if (result.deviceTraceEvents<opt.traceLimit) {
-                        trace << "{\"type\":\"lcd_ready_irq\",\"scheduled_ticks\":" << result.lcd.lastCompletion
-                              << ",\"ticks\":" << cpu.totalCycles() << ",\"pc\":" << cpu.pc() << "}\n";
-                        ++result.deviceTraceEvents;
-                    }
-                }
-            }
-            const auto before=cpu.totalCycles();
-            cpu.run(1);
-            if (cpu.totalCycles()==before) stop("cpu_no_progress","execute","cpu",cpu.pc());
         }
-        result.reason="cycle_budget";
-    } catch (const Stop&) {halted=true;}
-    result.cycles=cpu.totalCycles();
-    result.midiOverruns=cpu.serialOverrunCount();result.uartBaud=cpu.baud_reg;result.uartControl=cpu.sp_con;
-    if (result.modelLcd) result.lcd.advanceTime(result.cycles);
-    return !halted;
+    }
+    // A stop records its own diagnostic fields. Successful slices retain the
+    // same cycle-budget reason until the machine halts.
+    bool advance(std::uint64_t deadline, std::uint64_t instructions) {
+        if (halted)
+            return false;
+        instructionLimit = instructions;
+        try {
+            while (cpu.totalCycles() < deadline) {
+                if (cpu.totalCycles() >= nextPcmTick)
+                    advancePcm();
+                if (midiRead != midiWrite)
+                    deliverMidi();
+                if (result.modelLcd && (result.lcd.operationPending || result.lcd.pendingEdges))
+                    advanceLcd();
+                const auto before = cpu.totalCycles();
+                cpu.run(1);
+                if (cpu.totalCycles() == before)
+                    stop("cpu_no_progress", "execute", "cpu", cpu.pc());
+            }
+            if (result.reason.empty())
+                result.reason = "cycle_budget";
+        } catch (const Stop&) {
+            halted = true;
+        }
+        result.cycles = cpu.totalCycles();
+        result.midiOverruns = cpu.serialOverrunCount();
+        result.uartBaud = cpu.baud_reg;
+        result.uartControl = cpu.sp_con;
+        if (result.modelLcd)
+            result.lcd.advanceTime(result.cycles);
+        return !halted;
     }
 };
 Machine::Machine(const Bytes& firmware,const ProbeOptions& opt,std::ostream& trace,const Bytes* waves,const BatteryImage* memory,const Bytes* decoded,const CardWaveBanks* cards)
@@ -740,32 +810,55 @@ bool Machine::renderBounded(float* left,float* right,std::size_t count,double sa
 }
 bool Machine::renderLimited(float* left,float* right,std::size_t count,double sampleRate,std::uint64_t limit,float* const* dryOutputs,bool* dryValid) {
     if(dryValid)*dryValid=true;
-    if (!left || !right || !std::isfinite(sampleRate) || sampleRate<8000 || sampleRate>384000 || !impl->result.modelPlayback){if(dryValid)*dryValid=false;return false;}
-    if (!impl->renderTicks) impl->renderTicks=double(impl->result.cycles);
-    const double ticksPerSample=double(firmwareClockHz)/sampleRate;
-    bool running=!impl->halted;
-    for (std::size_t i=0;i<count;++i) {
-        impl->renderTicks+=ticksPerSample;
-        if (running) running=impl->advance(std::uint64_t(std::ceil(impl->renderTicks)),limit==UINT64_MAX?UINT64_MAX:impl->result.instructions+limit);
-        const auto& pcm=impl->result.playback;
-        const double nativePosition=impl->renderTicks*double(impl->frameDenominator)/double(impl->frameTicks);
-        const float fraction=float(std::clamp(nativePosition-double(pcm.frames),0.0,1.0));
-        const float value=running?pcm.previousOutput+(pcm.currentOutput-pcm.previousOutput)*fraction:0.f;
-        left[i]=value;
-        if(right!=left) right[i]=value;
-        if(!dryOutputs && !dryValid) continue;
-        auto& current=impl->dryFrames[impl->currentDryFrame];
-        auto& previous=impl->dryFrames[impl->currentDryFrame^1];
-        const bool valid=running && previous.route.valid && current.route.valid;
-        if(dryValid && !valid) *dryValid=false;
-        if(dryOutputs) {
-            for(unsigned channel=0;channel<6;++channel) {
-                if(!dryOutputs[channel]) continue;
-                const float from=valid?previous.output(channel,impl->mappedRoute,impl->mappedMasks):0.f;
-                const float to=valid?current.output(channel,impl->mappedRoute,impl->mappedMasks):0.f;
-                dryOutputs[channel][i]=from+(to-from)*fraction;
+    if (!left || !right || !std::isfinite(sampleRate) || sampleRate < 8000 || sampleRate > 384000 ||
+        !impl->result.modelPlayback) {
+        if (dryValid)
+            *dryValid = false;
+        return false;
+    }
+    if (!impl->renderTicks)
+        impl->renderTicks = double(impl->result.cycles);
+    const double ticksPerSample = double(firmwareClockHz) / sampleRate;
+    bool running = !impl->halted;
+    // Upsampling can reuse the same two native frames for several host samples.
+    std::uint64_t cachedFrame = UINT64_MAX;
+    DryOutputRouting::Frame from{}, delta{};
+    for (std::size_t i = 0; i < count; ++i) {
+        impl->renderTicks += ticksPerSample;
+        if (running)
+            running = impl->advance(std::uint64_t(std::ceil(impl->renderTicks)),
+                                    limit == UINT64_MAX ? UINT64_MAX : impl->result.instructions + limit);
+        const auto& pcm = impl->result.playback;
+        const double nativePosition =
+            impl->renderTicks * double(impl->frameDenominator) / double(impl->frameTicks);
+        const float fraction = float(std::clamp(nativePosition - double(pcm.frames), 0.0, 1.0));
+        const float value =
+            running ? pcm.previousOutput + (pcm.currentOutput - pcm.previousOutput) * fraction : 0.f;
+        left[i] = value;
+        if (right != left)
+            right[i] = value;
+        if (!dryOutputs && !dryValid)
+            continue;
+        auto& current = impl->dryFrames[impl->currentDryFrame];
+        auto& previous = impl->dryFrames[impl->currentDryFrame ^ 1];
+        const bool valid = running && previous.route.valid && current.route.valid;
+        if (dryValid && !valid)
+            *dryValid = false;
+        if (!dryOutputs)
+            continue;
+        const bool refresh = valid && cachedFrame != pcm.frames;
+        for (unsigned channel = 0; channel < 6; ++channel) {
+            if (!dryOutputs[channel])
+                continue;
+            if (refresh) {
+                from[channel] = previous.output(channel, impl->mappedRoute, impl->mappedMasks);
+                delta[channel] =
+                    current.output(channel, impl->mappedRoute, impl->mappedMasks) - from[channel];
             }
+            dryOutputs[channel][i] = valid ? from[channel] + delta[channel] * fraction : 0.f;
         }
+        if (refresh)
+            cachedFrame = pcm.frames;
     }
     return running;
 }
