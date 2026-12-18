@@ -80,9 +80,7 @@ through `--stage1d`. The previous first-ADC stop remains byte-identical because
 that profile stops before starting a modeled conversion. The LCD interrupt
 negative control still leaves the display blank without reaching the ADC.
 
-Evidence is in `references/stage1e-reset-trace.jsonl`,
-`stage1e-device-trace.jsonl`, `stage1e-no-irq.jsonl`, `analog-input-summary.json`
-and `verification.json`. The source ROM/manual folder is read-only and external.
+The original traces, source ROMs and manual remain private.
 
 Next, decode switch scanning at `0x1300`, including row selection, input polarity
 and shared sense lines. Establish an idle panel from the wiring, then test native

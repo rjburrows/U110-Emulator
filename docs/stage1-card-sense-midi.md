@@ -105,7 +105,7 @@ Public tests verify slice invariance, fixed wire timing, overrun/disabled-RX/
 queue bounds, slot wiring, synthetic PCM bus lanes/readback, nonzero finite output,
 block-size invariance and card refusal. Synthetic playback passing is not a
 native release-envelope test. Private native golden/regression evidence is
-recorded separately in references/verification.json and stage1k-audio-experiment.json.
+recorded separately in private test logs.
 JUCE and bundle checks verify loader behavior and silence, not audio acceptance.
 
 The next required work is to resolve the U-110 release-ramp encoding/clock and

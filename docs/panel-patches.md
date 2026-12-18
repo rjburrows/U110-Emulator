@@ -1,8 +1,6 @@
-# Native panel and internal patches — 0.0.17
+# Panel and internal patches
 
-From 0.0.19, choosing the external ROM folder loads native U-110 automatically.
-The engine selector and MVP are removed. The six hardware buttons are active
-when the engine is ready. Config zoom and card slots remain pending.
+See the [user guide](user-guide.md) for current controls and [PCM card setup](pcm-card-inventory.md#insert-or-remove-a-card) for optional expansions.
 
 ## Use
 
@@ -22,14 +20,14 @@ write operation. No host imitation of the menu tree or firmware patch is used.
 The original waves are read through reserved PCM voice 0; active other voices
 may continue sounding, while active voice 0 remains a rejected transfer case.
 
-## State and callback boundaries
+## Historical implementation notes for 0.0.17
 
 Schema 4 saves folder, backend, master trim and both physical 8 KiB SRAM chips.
 The standard Base64 RAM payload has an SHA-256 integrity check and exact-size
 validation. It contains user-authorized patch/settings state, not program or
 wave ROMs, CPU registers or running voices. Schemas 1/2/3 remain supported.
 Unsaved edits restart as a TEMP patch; written edits return in their saved slot.
-Panic and Reload preserve the bank. Wait for Ready after loading state.
+Those early builds preserved the bank during Panic and Reload. Wait for Ready after loading state.
 
 The audio callback receives atomic switch-down and release-pulse bits; each
 press lasts at least 80 ms for firmware debounce. It publishes fixed-size LCD,

@@ -100,7 +100,7 @@ instruction/device events. --trace-limit 30000 captures all 27346 device events
 and only the first 30000 instructions, not the complete instruction trace.
 
 Release/JUCE tests, ASan/UBSan core/worker tests, external-ROM regressions and
-real VST3/direct-AU loading results are in references/verification.json. No new
+real VST3/direct-AU loading results are in private validation logs. No new
 Logic/Bitwig scan or standalone native relaunch is claimed; installed Logic
 remains on 0.0.7.
 

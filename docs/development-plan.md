@@ -1,10 +1,14 @@
-# U-110 feature development plan
+# U-110 development plan
 
-From 0.0.19 onward, AU, VST3 and Standalone run only the native U-110 engine.
-Retain the approved 1440 × 148 rack, oversized LCD and D20 drawing/font style.
-Keep existing release ZIPs immutable and original ROM/CPU/PCM imports pinned.
+## Current preview
 
-## Current baseline
+Version 0.0.37 runs the U-110 firmware in Standalone, AU and VST3. Four PCM slots, direct SysEx, project recall and shared startup defaults are available. The AU and VST3 provide a stereo Mix and six independent dry outputs in 35 modes. The 15 effects modes currently use Mix only.
+
+Remaining work includes audible chorus and tremolo, physical MIDI exchange, and testing the installers and DAW integration on Windows and Intel Macs. See [preview notes](preview-notes.md) and [validation results](release-readiness.md).
+
+## Historical milestones
+
+The following notes describe what was available at each checkpoint. Earlier plans and test results reflect those versions.
 
 Native firmware boots from external ROMs. All six panel switches and the live
 LCD/LEDs are connected; all 64 internal patches produce audio and complete their
@@ -21,13 +25,13 @@ utility. 0.0.22 adds the requested [panel and MIDI indicators](midi-indicators.m
 transactions plus the 64-release All Notes Off limit. See
 [part editing and allocation](part-editing-and-allocation.md).
 
-0.0.24 completes the requested [D20 menu/power/native-route revision](d20-menus-native-sysex.md).
+0.0.24 completes the [firmware SysEx integration](midi-and-sysex.md).
 The following development step adds a repeatable [50-mode output/effects investigation](output-effects-investigation.md);
 all modes and four effect parameter ranges pass, while audio routing/effects remain unfinished.
 
 0.0.25 development implements the [dry engine routing layer](dry-output-routing.md)
 for 35 non-effect modes, with 210 original-firmware assignment/isolation cases.
-The remaining 15 effect modes and optional AU/VST3 buses are not yet implemented.
+At that point, the host buses were still in development. The next preview added them.
 
 0.0.26 preview connects the [35 proven dry profiles to AU/VST3 output buses](host-multi-output.md).
 Full/sparse VST3 and seven-element AU routing are software-tested; Mix remains
@@ -35,7 +39,7 @@ full. The [15-mode effect control audit](effect-control-investigation.md) passes
 120 endpoints, but modulation audio, effect-mode outputs and physical jack
 normaling remain unfinished.
 
-## Recommended feature order
+## Historical development order
 
 | Priority | Feature | Reviewable completion criteria |
 | --- | --- | --- |
@@ -67,8 +71,8 @@ patch RAM, bounded callback work and explicit fault reporting. Do not hide fault
 or add automatic Panic to make the controls appear responsive.
 
 The following feedback requirements are implemented in 0.0.22 and retained as
-acceptance criteria. The user additionally requested D20-style caps with centred
-top lenses; the service notes confirm red PART/EDIT and green MIDI MESSAGE LEDs.
+acceptance criteria. The design uses D-20-style caps with centered
+top lenses. The service notes confirm red PART/EDIT and green MIDI MESSAGE LEDs.
 See [wiring review and validation](midi-indicators.md).
 
 - Draw a green **MIDI MESSAGE** LED using the existing D20-style panel artwork,
@@ -98,15 +102,15 @@ Native part editing has representative software acceptance in 0.0.23; retain its
 custom-edit, project, LED and allocation regressions. The 0.0.24 native-route
 revision replaces the external offline-candidate transfer utility. Original
 firmware owns live receive and transmit; OS MIDI routing and physical round trips
-remain separate acceptance work. The user requested virtual tests because no
-physical U-110 is connected. Keep bounded complete frames and worker-side pacing;
-bit-level wire timing remains unmeasured. See [current transport scope](d20-menus-native-sysex.md).
+remain separate acceptance work. Virtual tests ran without a physical U-110.
+The transport uses bounded complete frames and worker-side pacing.
+bit-level wire timing remains unmeasured. See [current transport scope](midi-and-sysex.md).
 
 The Mix remains dry dual mono; 0.0.26 adds independent dry taps for 35 profiles.
 Physical clock-divider and analog-path fidelity
 remain unmeasured. Preserve bounded callback work and worker-side file/boot/state
 preparation. Never return invented hardware status values to advance firmware.
-See [native-only migration](native-only.md) and `references/verification.json`.
+See [native-only migration](native-only.md).
 
 The AU, VST3 and standalone use native PCM card slots. The ROM worker
 validates card images and the running machine updates its socket sense and wave map. Original firmware handles Tone
@@ -158,6 +162,6 @@ See [the exact release scope](development-0.0.27.md).
    behavior together with any deferred physical checks. Keep ROMs and private
    patch captures external.
 
-The working development build is 0.0.27. A native-effects release candidate
+This sequence was written for 0.0.27. A native-effects release candidate
 requires a supported stereo transfer and its regression results. The current
 effect hypotheses run as diagnostics.

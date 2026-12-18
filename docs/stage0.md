@@ -15,9 +15,7 @@
 
 ## Evidence
 
-`references/rom-validation.jsonl` records five matched ROMs.
-`references/reset-trace.jsonl` records the first original-ROM run; a second run
-was byte-identical. `references/reset-result.json` records the comparison result.
+The original validation matched all five ROMs. Two reset traces were byte-identical.
 
 The original reset path starts at `0x2080` and first stops at instruction `0x4373`
 attempting to write `0xFF` to `0x1200`, the service-note LED window. Seven

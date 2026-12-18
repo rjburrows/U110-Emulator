@@ -78,7 +78,7 @@ sample and complete snapshot invariance with the taps enabled.
 build/u110_envelope_probe /absolute/path/to/external/roms --rate-trace 1 --release-ms 10000
 ```
 
-See `references/native-rate-correction.json` for actual result traces and checks.
+See [validation results](release-readiness.md).
 No audio or original ROM bytes are distributed. The next engine step is to
 validate the native frame/tuning profile and repeated-note reuse before bringing
 native firmware-controlled envelopes into host playback.

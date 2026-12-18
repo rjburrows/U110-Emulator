@@ -116,7 +116,7 @@ These checks do not establish Logic/Bitwig plug-in-manager scanning or a DAW pro
 save/reopen round trip. Those host checks remain to perform after installation.
 Standalone native-window/device startup and full app relaunch are also unverified.
 The firmware's prior checkpoints, pinned CPU sources and original D20 tree remain
-unchanged. Evidence is recorded in `references/verification.json` and loader logs.
+unchanged. The original loader logs remain private.
 
 Next verify installation/scanning and folder restoration in the intended hosts.
 Engine development then resumes with switch scanning and native button input;

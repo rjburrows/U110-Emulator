@@ -1,62 +1,50 @@
 # U-110 documentation
 
-The three emulators run original Roland firmware using ROMs supplied by the user. The firmware handles instrument operations such as panel edits and MIDI messages. Each project's host adapter connects its emulated instrument to the editor, audio outputs and host session. The sound hardware differs by model.
+New to the emulator? Start with [installation and ROM requirements](installation.md), then [play your first sound](user-guide.md#first-sound).
 
-The U-110 combines six firmware-controlled parts with native PCM playback. The host exposes independent dry outputs. Service-program completion for the effect controls and audible chorus/tremolo are separate milestones.
+## Getting started
 
-Start with [installation](installation.md), [known limitations](known-limitations.md) and [copyright and licences](licensing.md).
+- [Preview notes and platform support](preview-notes.md)
+- [User guide](user-guide.md)
+- [Standalone audio, MIDI and session files](standalone.md)
+- [Saving sounds and banks](standalone.md#save-a-session-or-bank)
+- [Updates and uninstallation](installation.md#updates-and-uninstallation)
 
 ## Using the instrument
 
-- [Startup default and session priority](startup-defaults.md)
+- [Front-panel controls and Page Jump](user-guide.md#using-the-front-panel)
+- [Editing and writing patches](user-guide.md#editing-and-writing-a-patch)
+- [Playing six parts](user-guide.md#six-parts-in-one-daw-instance)
+- [Recording separate outputs](host-multi-output.md)
+- [MIDI, SysEx, Logic Pro and Edisyn](midi-and-sysex.md)
+- [PCM cards and supported libraries](pcm-cards.md#insert-or-remove-a-card)
+- [Startup defaults and session recall](startup-defaults.md)
 
-- [U-110 drawn front panel (0.0.8)](front-panel.md)
-- [Native panel and internal patches — 0.0.17](panel-patches.md)
-- [Panel and MIDI indicators — 0.0.22 preview](midi-indicators.md)
-- [Six-part playback and independent controllers — 0.0.18](six-part-playback.md)
-- [Part editing and allocation — 0.0.23 preview](part-editing-and-allocation.md)
-- [Optional dry host outputs — 0.0.26 preview](host-multi-output.md)
-- [D20 menus, power and native SysEx — 0.0.24](d20-menus-native-sysex.md)
-- [Native-only U-110 — 0.0.19](native-only.md)
+## Support
 
-## How the emulator works
+- [Troubleshooting](troubleshooting.md)
+- [Known limitations](known-limitations.md)
+- [Reporting a bug](../CONTRIBUTING.md) · [Sensitive reports](../SECURITY.md)
+- [Copyright and licenses](licensing.md)
 
-- [Native playback tuning and voice reuse](native-clock-and-reuse.md)
-- [Dry output routing checkpoint — 0.0.25 development](dry-output-routing.md)
-- [Native envelope diagnostic checkpoint (historical, before CPU correction)](native-envelope-diagnostics.md)
-- [Native release-rate CPU correction](native-rate-correction.md)
-- [Panel responsiveness correction — 0.0.21 development](panel-responsiveness.md)
-- [Hardware evidence (Stage 0 baseline)](hardware-evidence.md)
-- [PCM card inventory](pcm-card-inventory.md)
+## Development
 
-## Validation and development
+- [Building and testing](../README.md#build-and-test) · [Installer packaging](packaging.md)
+- [Validation results](release-readiness.md) · [Development plan](development-plan.md)
+- [Processor and sound engine sources](upstream.md) · [Firmware boot probe](boot-probe.md)
+- [macOS hosted mouse input](hosted-mouse.md) · [Service tests](service-test-investigation.md)
+- [Routing architecture](dry-output-routing.md) · [Host output validation](host-multi-output.md)
 
-Public tests use synthetic inputs. ROM-backed checks exercise the firmware. Host and physical-hardware observations apply to the versions and setups recorded in each report.
+## Historical engineering notes
 
-- [U-110 feature development plan](development-plan.md)
-- [Native service-test investigation](service-test-investigation.md)
-- [Effect control investigation — 0.0.26](effect-control-investigation.md)
-- [Output/effects investigation — first checkpoint, 0.0.24](output-effects-investigation.md)
-- [Firmware boot probe](boot-probe.md)
+These records describe earlier versions. Some tests used private ROMs, traces and logs that are excluded from the release. Use the [user guide](user-guide.md) for current controls.
 
-## Historical checkpoints and investigations
-
-- [U-110 development history](release-history.md)
-- [Version 0.0.27 development build](development-0.0.27.md)
-- [Initial AU / VST3 / Standalone loader (0.0.7)](initial-loader.md)
-- [Playable ROM piano MVP — 0.0.15](piano-mvp.md)
-- [Native piano host pilot — historical 0.0.16](native-host-pilot.md)
-- [U-110 SysEx patch files — 0.0.20](sysex-files.md)
-- [> Historical offline-candidate utility (0.0.21–23). The 0.0.24 product now uses](live-sysex.md)
-- [Stage 0 checkpoint](stage0.md)
-- [Stage 1 analog-input checkpoint (0.0.6)](stage1-analog.md)
-- [Stage 1 banked-memory checkpoint (0.0.3)](stage1-banked-memory.md)
-- [Stage 1 boot bus: first device checkpoint (0.0.2)](stage1-boot-bus.md)
-- [Empty-card idle, persistent machine and UART MIDI (0.0.14)](stage1-card-sense-midi.md)
-- [Stage 1 LCD checkpoint (0.0.5)](stage1-lcd.md)
-- [D20 LCD rendering and wired ALL MUTE bit tests (0.0.13)](stage1-mute-input.md)
-- [Output-controller writes and first native patch display (0.0.12)](stage1-output-control.md)
-- [Stage 1 panel-input checkpoint (0.0.9)](stage1-panel.md)
-- [Stage 1 PCM initialization checkpoint (0.0.4)](stage1-pcm-initialization.md)
-- [Stage 1 Port 1 RMW checkpoint (0.0.11)](stage1-port1.md)
-- [Stage 1 wave-ROM transfer profile (0.0.10)](stage1-wave-read.md)
+- [Release history](release-history.md) · [Engineering history](engineering-history.md) · [0.0.27 checkpoint](development-0.0.27.md)
+- [Hardware evidence](hardware-evidence.md) · [Initial boot](stage0.md) · [Boot bus](stage1-boot-bus.md) · [Banked memory](stage1-banked-memory.md)
+- [PCM initialization](stage1-pcm-initialization.md) · [LCD](stage1-lcd.md) · [Analog inputs](stage1-analog.md) · [Panel inputs](stage1-panel.md)
+- [Wave reads](stage1-wave-read.md) · [Port 1](stage1-port1.md) · [Output controller](stage1-output-control.md) · [Mute input](stage1-mute-input.md) · [Card detection and MIDI](stage1-card-sense-midi.md)
+- [Initial loader](initial-loader.md) · [Piano prototype](piano-mvp.md) · [Native pilot](native-host-pilot.md) · [Project migration](native-only.md)
+- [Front panel](front-panel.md) · [Patch handling](panel-patches.md) · [Indicators](midi-indicators.md) · [Panel responsiveness](panel-responsiveness.md)
+- [Six-part playback](six-part-playback.md) · [Part editing](part-editing-and-allocation.md) · [Tuning and voice reuse](native-clock-and-reuse.md)
+- [Envelope diagnostics](native-envelope-diagnostics.md) · [Release-rate correction](native-rate-correction.md) · [Output research](output-effects-investigation.md) · [Effects controls](effect-control-investigation.md)
+- [Early file imports](sysex-files.md) · [Earlier offline SysEx utility](live-sysex.md)

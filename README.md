@@ -1,87 +1,73 @@
-# U-110 Emulator
+# Roland U-110 emulator
 
-**MIDI Vintage · Version 0.0.37 · Experimental test build**
+![U-110 Emulator front panel showing P-01 Ac.Piano on MIDI channel 1 and four empty PCM card slots](docs/images/u110-panel.png)
 
-An independent, firmware-driven Roland U-110 emulator for personal exploration
-and demonstration. The original firmware drives the panel, six parts, patch
-editing and MIDI. The macOS preview provides universal Standalone,
-Audio Unit (AU) and VST3 binaries for Apple Silicon and Intel Macs.
+An independent, firmware-driven Roland U-110 emulator. **Version 0.0.37 is an experimental test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six parts, edit and store 64 internal patches, and use up to four PCM cards.
 
-**No Roland ROMs, PCM card images, factory dumps or original manuals are supplied
-or downloaded.** Supply one supported program ROM and four internal wave ROMs
-you are authorised to use. Start with the [installation and ROM guide](docs/installation.md).
+This preview is for personal exploration and demonstration. Roland Corporation has no affiliation with this project and has neither endorsed nor sponsored it. Credit for the original instrument, firmware, sounds, branding and documentation belongs to Roland Corporation and the respective rights holders.
 
-Roland Corporation and the respective rights holders retain their rights in the
-original instrument, firmware, sounds, branding and documentation. This project
-has no affiliation with, endorsement from or sponsorship by Roland Corporation.
-See [copyright and licences](docs/licensing.md) and [AGPLv3](LICENSE).
+**Bring your own authorized ROM dumps.** The project supplies and downloads no Roland ROMs, PCM card images, factory banks or original manuals. See [copyright and licenses](docs/licensing.md).
 
-[Known limitations](docs/known-limitations.md) · [Test results](docs/release-readiness.md) ·
-[Report a bug](CONTRIBUTING.md) · [Security](SECURITY.md)
+[User guide](docs/user-guide.md) · [Preview notes](docs/preview-notes.md) · [Troubleshooting](docs/troubleshooting.md) · [Documentation](docs/README.md)
 
-### AI Coding Assist Note:
-This code was produced by myself co-engineering with AI tools (specifically Codex).
-However, this is **not** a 'vibe-coded' application. I have a technical background as both a
-programmer an technical system builder.  As much as possible I have tried to ensure CPU/RAM efficiency,
-robust code deployment and secure and reliable operations.  I did not write every line of code
-by hand myself, but I have taken every care possible in its build and operational testing.
-That said - nothing is perfect. So as you find issues - please log issues with the error and steps to reproduce.
+## Availability
+
+| Platform | Standalone | AU | VST3 |
+|---|---|---|---|
+| macOS 11 or later, Apple Silicon or Intel | Yes | Yes | Yes |
+| Windows x64 | Yes | — | Yes |
+
+
+The universal Mac build includes both architectures. Logic Pro uses the Audio Unit (AU). Both installer builds passed on GitHub Actions. The unsigned macOS installer has been tested on Apple Silicon. Installation on Windows and operation on an Intel Mac still need testing. See [known limitations](docs/known-limitations.md).
+
+If you have repository access, sign in to GitHub and open the [installer builds](https://github.com/rjburrows/U110-Emulator/actions/workflows/package.yml?query=branch%3Amain+is%3Asuccess). Choose the latest successful run and download **U110Emulator-installers** under **Artifacts**. Extract the archive for the macOS `.pkg`, Windows `Setup.exe`, manual ZIPs and checksums. The combined download is available for 14 days. See [installation, updates and removal](docs/installation.md).
 
 ## First sound
 
-Open Config in Standalone or the plug-in and choose the folder containing your U-110 firmware and four internal wave ROMs. Wait for the ready display. Select a patch with Inc/Dec and press Audition, or send a note on a receive channel assigned to a part in that patch.
+1. Put one supported U-110 program ROM and all four internal wave ROMs in one folder. Check the [filenames and SHA-256 values](docs/installation.md#rom-selection). You can leave the PCM card slots empty.
+2. Open the standalone app or insert the instrument in your DAW. In Logic Pro, choose **MIDI Vintage → U-110 Emulator → Stereo**. Open **Config** and select your ROM folder.
+3. Wait for **U110 Ready**. With initialized memory, the display reads **P-01:Ac.Piano**. Press **Audition** or play a note on MIDI channel 1.
+4. To start new instances with your own bank, choose **SysEx → Load .syx**. Wait for the transfer to finish, check the sound, then choose **Config → Save Current State as Default**. Existing projects keep their saved sounds.
 
-## Current features and limits
+Initialized memory can differ from a factory bank. Empty patch slots do not by themselves indicate missing ROMs. See [Standalone audio and MIDI](docs/standalone.md) and [saving your work](docs/standalone.md#save-a-session-or-bank).
 
-The original firmware drives the panel and six-part PCM playback. AU and VST3 expose a stereo Mix and six optional independent outputs for the 35 dry output modes. Each carries one mono signal. The AU also accepts Logic Pro's **Multi-Output (7xStereo)** layout and duplicates each auxiliary signal across its pair. The 15 effect-enabled modes play through Mix only. Audible chorus/tremolo and physical jack behavior remain open. See [host output routing](docs/host-multi-output.md).
+## Playing and recording
 
-Use **SysEx** in AU, VST3 or Standalone to select virtual or physical MIDI
-ports, replay a `.syx` file into the live firmware, or save complete frames
-from a native dump. The host MIDI route also carries SysEx in both directions
-when the host supports it. In the AU, selecting a direct MIDI input gives it
-exclusive control of incoming SysEx. Choose **None** to restore host SysEx input.
-Host notes and controllers remain active. Enable Exclusive and match the firmware device ID.
-Check Memory Protect before a bulk receive. Use one route per destination.
-For recorded SysEx in Logic Pro, send from an External MIDI track over IAC to
-the AU's **SysEx MIDI In**. See [Logic Pro SysEx routing](docs/d20-menus-native-sysex.md#sending-sysex-to-the-logic-pro-software-instrument).
-**Config > Zoom** scales the whole editor from 75% to 250%.
-See [native SysEx setup and limits](docs/d20-menus-native-sysex.md).
+Use **Config → Zoom** to scale the editor from 75% to 250%. See [panel shortcuts and Page Jump](docs/user-guide.md#using-the-front-panel).
 
-All six panel buttons operate the original firmware, with live LCD/LED updates,
-64 internal patches, six-part factory multis, patch editing/writing and saved
-patch memory. Inc/Dec selects patches; MIDI Program Change on the factory control
-channel 16 selects patches 1–64. See [panel instructions](docs/panel-patches.md).
+- **Patches and parts.** Use **INC** and **DEC** to change patches. The factory control channel is 16. Each part plays on the receive channel assigned in the patch. [Panel controls](docs/panel-patches.md) · [Part editing](docs/part-editing-and-allocation.md)
+- **Separate outputs.** In Logic Pro choose **Multi-Output (7xStereo)** for the stereo mix and six independent mono signals, each duplicated across a stereo pair. The 35 dry modes support separate outputs. The 15 effects modes use Mix only. Audible chorus and tremolo are still incomplete. [Output routing](docs/host-multi-output.md)
+- **PCM cards.** Right-click a slot or open **Config → PCM cards** to insert or remove a `.bin` or `.rom` image. Use the original **Tone Media** and **Tone Number** controls to select a sound. Keep the image files in place for project recall. [Card setup](docs/pcm-card-inventory.md)
+- **Startup and recall.** Standalone normally resumes your last session. Choose **On launch: Use startup default** to start with the same bank as new plug-in instances. Each firmware revision has its own default. [Startup guide](docs/startup-defaults.md) · [Older projects](docs/native-only.md)
 
-Right-click a front-panel PCM slot to insert or remove a card, or select its
-row under **Config > PCM cards**. Choose a recognized `.bin` or `.rom` image.
-The regular firmware Tone Media and Tone Number controls select the sound
-for each part. The DAW project or standalone last session remembers the four
-slot assignments. See [PCM card setup](docs/pcm-card-inventory.md).
+## Logic Pro and SysEx
 
-Older schemas 1–4 remain loadable and migrate to native playback. Existing folder,
-master trim and valid patch RAM are retained. Old MVP projects now follow native
-patch receive channels and envelopes; they will not reproduce the simplified
-MVP's all-channel piano behavior. See [native-only migration](docs/native-only.md).
+For a recorded dump, send an External MIDI track to a dedicated IAC bus. In the U-110 AU, choose that bus under **SysEx → SysEx MIDI In**. Keep notes and controllers on the instrument track. While a direct input is selected, the AU ignores host SysEx to prevent duplicate transfers. Choose **None** to receive host SysEx again.
 
-## Documentation
+All three formats can use virtual or physical MIDI ports. Use **Save .syx** to save complete messages captured from a firmware dump. Before receiving a bank, enable Exclusive, match the device ID and check Memory Protect. [Logic Pro and native SysEx setup](docs/midi-and-sysex.md#sending-sysex-to-the-logic-pro-software-instrument)
 
-Use the [documentation guide](docs/README.md) for setup, architecture and validation. The [development history](docs/release-history.md) traces earlier versions, and the [boot probe guide](docs/boot-probe.md) covers private-ROM diagnostics.
+For two-way editing, see the [Edisyn routing example](docs/midi-and-sysex.md#connecting-edisyn-or-another-patch-editor).
 
-## Startup default
+## Origins and thanks
 
-A validated **Config** choice sets the shared ROM folder and firmware.
-Choose **Save Current State as Default** to start new standalone, AU and
-VST3 instances with your preferred bank, patch, gain and PCM card assignments.
-Each firmware revision has a separate saved copy. **Initialised Memory (Ac.Piano)**
-disables automatic loading without deleting it.
+The U-110 grew out of the [D-20 emulator](https://github.com/rjburrows/D20-Emulator) project. Thanks to the Di-111 and MAME contributors for the CPU emulator, Valley Bell for the PCM research, and The Usual Suspects and the Gearmulator contributors for the LP sound engine and sample interpolation code. The [source notes](docs/upstream.md) explain how their work is used here.
 
-Standalone normally resumes the previous session on launch. Choose
-**On launch: Use startup default** to skip automatic resume. Explicitly
-opened files and DAW projects take priority. Changing the default leaves
-existing projects and running instances unchanged.
-See [Startup default and factory SysEx setup](docs/startup-defaults.md).
+## AI Coding Assist Note
+
+I developed this emulator with AI coding assistance from Codex. My background is in programming and building technical systems. I didn’t write every line by hand. I’ve focused on CPU and memory use, reliable operation and testing. If something goes wrong, please [report the problem](CONTRIBUTING.md) with the error message and the steps to reproduce it.
+
+## Development
+
+[Documentation](docs/README.md) · [Test results](docs/release-readiness.md) · [Build and test](#build-and-test) · [Installer workflow](docs/packaging.md) · [Development history](docs/release-history.md)
+
+Please read [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) before submitting a report. Keep ROMs, sound banks, personal projects and saved memory private.
+
+Project code is licensed under [GNU AGPLv3](LICENSE). Imported components retain their own [notices and licenses](docs/licensing.md).
 
 ## Build and test
+
+<details>
+<summary>Build from source and run the tests</summary>
 
 Requires a C++17 compiler, CMake 3.22+, and Python 3 for plug-in preparation, tests and provenance checks.
 The command-line file writer uses C11 exclusive-create mode, tested on macOS.
@@ -94,8 +80,8 @@ cmake --build build -j4
 ctest --test-dir build --output-on-failure
 ```
 
-The public tests use synthetic data and require no Roland files. Optional sanitizer
-build: add `-DU110_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug` in a separate build directory.
+The public tests use synthetic data and require no Roland files. For a sanitizer
+build, add `-DU110_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug` in a separate build directory.
 
 ### Build AU, VST3 and standalone on macOS
 
@@ -123,11 +109,9 @@ These are excluded from the source repository. The public tests use synthetic in
 ### Local macOS build copies
 
 Configure a personal plug-in build with `-DU110_INSTALL_LOCAL_AFTER_BUILD=ON`
-to copy the signed AU, VST3 and Standalone after every full build. The target
+to copy the locally signed AU, VST3 and Standalone after every full build. The target
 updates the current user's plug-in folders and `~/Applications`, and stores
 replaced bundles under `u110-local-backups` in the build directory. The option
 defaults to OFF for fresh build directories.
 
-See [engineering history](docs/engineering-history.md) and [upstream sources](docs/upstream.md).
-
-Maintainers can review the [manual packaging workflow](docs/packaging.md).
+</details>

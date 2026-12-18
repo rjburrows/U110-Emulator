@@ -4,7 +4,7 @@ Current: all 16 host MIDI channels feed six native timbral parts; patch receive
 assignments determine which parts sound. Multitimbral MIDI is already supported.
 0.0.25 adds [dry engine streams](dry-output-routing.md); 0.0.26 exposes the
 35 established profiles through [optional host buses](host-multi-output.md). The old transmit-sink description below is
-historical and is superseded by [0.0.24 native SysEx](d20-menus-native-sysex.md).
+historical and is superseded by [0.0.24 native SysEx](midi-and-sysex.md).
 
 0.0.23 adds [custom part editing and allocation acceptance](part-editing-and-allocation.md)
 and corrects native LED word transactions. The factory-multi checks below remain

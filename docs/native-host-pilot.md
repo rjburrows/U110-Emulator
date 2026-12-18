@@ -95,4 +95,4 @@ The native backend is an optional pilot, not complete U-110 emulation. Keep the
 working default MVP available until real-host native acceptance is established.
 No installed plug-in is automatically replaced. The local build is ad-hoc signed,
 not notarized; a fresh registered DAW scan and user-native audition remain separate
-from automated wrapper/processor checks. See `references/native-host-pilot.json`.
+from automated wrapper/processor checks.

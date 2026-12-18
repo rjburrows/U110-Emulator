@@ -57,7 +57,7 @@ retains the old first-switch-read stop exactly, alongside all earlier profiles.
 Public tests exercise all 64 button combinations across all 256 scan aliases,
 decode boundaries, invalid buttons, a native CPU read/store, strict writes,
 unknown I/O and quiet logging. Release/JUCE and ASan/UBSan core/worker checks
-and external-ROM regressions are recorded in references/verification.json.
+and external-ROM regressions are recorded in private validation logs.
 The new private-ROM checks preserve every pre-panel device event, scan count,
 RAM/PCM/LCD state, and the strict PCM-read boundary. No firmware is patched;
 ROMs/manuals and the original D20/JUCE trees remain external and read-only.

@@ -1,36 +1,34 @@
 # PCM card inventory
 
 Two 512 KiB card images were verified privately. U-220 wave ROMs
-4 and 5 match the current MAME catalogue entries for SN-U110-08 and SN-U110-09
+4 and 5 match the current MAME catalog entries for SN-U110-08 and SN-U110-09
 by size, CRC32 and SHA-1. Both can be used without conversion in the U-110 emulator. Roland lists both sound libraries as built into the U-220's internal
-ROM. [MAME U-110 PCM card catalogue](https://raw.githubusercontent.com/mamedev/mame/master/hash/u110_card.xml)
-and [Roland SN-U110 catalogue](https://support.roland.com/hc/en-us/articles/201942119-SN-U110-Series-Sound-Cards).
+ROM. [MAME U-110 PCM card catalog](https://raw.githubusercontent.com/mamedev/mame/master/hash/u110_card.xml)
+and [Roland SN-U110 catalog](https://support.roland.com/hc/en-us/articles/201942119-SN-U110-Series-Sound-Cards).
 
 | Card | Sound library | Private validation result |
 | --- | --- | --- |
-| SN-U110-01 | Pipe Organs and Harpsichords | Not found |
-| SN-U110-02 | Latin and FX Percussion | Not found |
-| SN-U110-03 | Ethnic | Not found |
-| SN-U110-04 | Electric Grand Pianos and Clavi | Not found |
-| SN-U110-05 | Orchestra Strings | Not found |
-| SN-U110-06 | Orchestra Winds | Not found |
-| SN-U110-07 | Electric Guitars | Not found |
-| SN-U110-08 | Synthesizers | Verified card-ROM identity; U-220 dump |
-| SN-U110-09 | Guitar and Keyboards | Verified card-ROM identity; U-220 dump |
-| SN-U110-10 | Rock and Electronic Drums | Not found |
-| SN-U110-11 | Sound Effects | Not found |
-| SN-U110-12 | Trombones and Saxes | Not found |
-| SN-U110-13 | Super Strings | Not found |
-| SN-U110-14 | Super Acoustic Guitars | Not found |
-| SN-U110-15 | Super Brass | Not found |
+| SN-U110-01 | Pipe Organs and Harpsichords | Untested |
+| SN-U110-02 | Latin and FX Percussion | Untested |
+| SN-U110-03 | Ethnic | Untested |
+| SN-U110-04 | Electric Grand Pianos and Clavi | Untested |
+| SN-U110-05 | Orchestra Strings | Untested |
+| SN-U110-06 | Orchestra Winds | Untested |
+| SN-U110-07 | Electric Guitars | Untested |
+| SN-U110-08 | Synthesizer | Verified card-ROM identity; U-220 dump |
+| SN-U110-09 | Guitar & Keyboards | Verified card-ROM identity; U-220 dump |
+| SN-U110-10 | Rock Drums | Untested |
+| SN-U110-11 | Sound Effects | Untested |
+| SN-U110-12 | Sax & Trombone | Untested |
+| SN-U110-13 | Super Strings | Untested |
+| SN-U110-14 | Super Acoustic Guitar | Untested |
+| SN-U110-15 | Super Brass | Untested |
 
-The original inspection and hashes are recorded in
-`references/wave-rom-inspection.json` and `references/pcm-card-inventory.json`.
-The probe reads the original files directly and keeps them external.
+The [card identification table](../src/pcm_cards.cpp) contains the supported image checksums. Card images stay external.
 
-## All six wave-ROM files inspected
+## Internal waves and optional cards
 
-Every file whose name contains `waverom` is 524,288 bytes (512 KiB):
+Each image listed below is 512 KiB. Only the first four are required.
 
 | Filename | Classification | Current use |
 | --- | --- | --- |
@@ -65,7 +63,7 @@ shows as unavailable and other valid cards still load. Active instances share
 validated raw and decoded card banks by image hash, regardless of slot. Use **Insert PCM card**
 to locate the file again. ROMs remain external to the saved state.
 
-The card catalogue recognizes the raw SN-U110-01 through SN-U110-15 image
+The card catalog recognizes the raw SN-U110-01 through SN-U110-15 image
 identities published by MAME. Software playback was verified with the
 available SN-U110-08 and SN-U110-09 images.
 

@@ -109,7 +109,7 @@ The standard capture is bounded to 1000 instruction/device events separately.
 --trace-limit 40000 captures all 37999 device events and only the first 40000
 instructions, not the full instruction stream. The screenshot is an actual JUCE
 editor render after ROM loading. Release, sanitizer core/worker and actual
-VST3/direct-AU results are recorded in references/verification.json. The original
+VST3/direct-AU results are recorded in private validation logs. The original
 D20/JUCE/ROM trees and installed Logic bundles are unchanged.
 
 ## Next development step

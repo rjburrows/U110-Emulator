@@ -54,8 +54,7 @@ by this correction.
 - Additional development stress exercises 1,800 repeated, alternating and seeded
   random clicks with and without MIDI; no Panic is used.
 - Public Release and headless ASan/UBSan suites, original-firmware panel tests and
-  historical ROM checkpoints remain separate checks. See
-  `references/panel-responsiveness-0.0.21.json` for recorded results.
+  historical ROM checkpoints remain separate checks.
 
 Run the focused actual-editor check with:
 

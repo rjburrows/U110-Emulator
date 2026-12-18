@@ -82,8 +82,7 @@ The actual JUCE processor additionally round-trips a custom split through projec
 state, verifies its firmware-generated patch dump, plays both split boundaries,
 and selects part six through real editor button callbacks. Release and headless
 ASan/UBSan checks, the older five-multi/controller audit, historical checkpoints,
-and AU/VST3 wrapper tests remain separate acceptance evidence. Exact logs/results
-are recorded in `references/part-editing-0.0.23.json`.
+and AU/VST3 wrapper tests remain separate acceptance evidence.
 
 This is representative part-editing/allocation acceptance, not exhaustive coverage
 of all 50 output modes, tone/key/velocity combinations, LFO/aftertouch settings,

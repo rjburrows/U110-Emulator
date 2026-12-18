@@ -1,6 +1,6 @@
 # U-110 Emulator 0.0.37 preview review
 
-Local review, 15 December 2026. The public description is **experimental test build**.
+Local review, 15 December 2026. Installer checks updated 18 December 2026. The public description is **experimental test build**.
 The macOS target is universal (arm64 and x86_64). See [limitations](known-limitations.md).
 
 ## Evidence
@@ -54,7 +54,10 @@ Repeat the audit on the exact tagged source and final distribution.
 Before distributing binaries, verify matching source, dependency notices,
 package contents and signatures. Test a clean account, Logic stereo and
 multi-output, first-click handling, project recall, IAC transfers and physical
-MIDI. [Manual installer automation](packaging.md) is prepared locally. Windows compilation and notarisation remain unverified.
+MIDI. The [installer workflow](packaging.md) passed for macOS universal and
+Windows x64 on commit `a8a1a5e`, including combined checksum verification.
+Windows installation and DAW testing, Intel Mac testing and Apple notarisation
+remain outstanding.
 
 ## Local packaging preparation
 

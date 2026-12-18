@@ -11,5 +11,5 @@ Include the affected commit, OS/architecture, reproduction steps and a minimal
 synthetic fixture if possible. Never attach ROM images, credentials, private
 DAW projects or personal backups. Normal functional bugs can use public issues.
 
-The current 0.1.x preview has no long-term supported release branch. Security
-fixes target the current main branch; older previews may require an update.
+The current experimental preview has no long-term supported release branch. Security
+fixes target the current main branch. Older previews may require an update.

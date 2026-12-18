@@ -71,8 +71,7 @@ traces; its default remains the historical 34 kHz profile.
 
 Public synthetic tests cover exact frame counts, sample identity and complete
 CPU/device snapshot identity under irregular blocks at all three host rates.
-All historical private boot/MIDI checkpoints remain unchanged. See
-`references/native-clock-and-reuse.json` for captured evidence and checks.
+All historical private boot/MIDI checkpoints remain unchanged.
 
 The next step is to integrate the validated native profile into host playback
 with bounded work, safe ownership, host MIDI sample timing and explicit native

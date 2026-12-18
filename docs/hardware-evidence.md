@@ -3,9 +3,7 @@
 The table below preserves the original Stage 0 map. Current additions and the
 next unsupported access are documented in `stage1-boot-bus.md`.
 
-Primary local source: Roland U-110 Service Notes, January 1989, PDF supplied in
-the user's `roland_u110_u220_source` folder. Its exact SHA-256 and external path
-are in `references/service-notes.json`. The original PDF stays external.
+The primary source was the January 1989 Roland U-110 Service Notes. The original PDF is not distributed.
 
 Printed p. 4 (PDF page 4) identifies the 8097BH CPU and M60012-0141FP I/O gate
 array. The latter exposes ROM, backup-memory and external-memory selects, LCD

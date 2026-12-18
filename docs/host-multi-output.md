@@ -1,4 +1,4 @@
-# Optional dry host outputs — 0.0.26 preview
+# Independent outputs in AU and VST3
 
 AU and VST3 now expose one stereo **Mix** bus plus six mono buses named
 **Multi Out 1 (dry)** through **Multi Out 6 (dry)**. These are the U-110 physical
@@ -6,7 +6,13 @@ output groups, not permanently assigned MIDI channels or parts. The original
 firmware's OUTPUT ASGN and output mode select the voice pools and destinations.
 Six-part multitimbral MIDI remains available on all 16 receive channels.
 
-## Using the preview
+## Try two outputs
+
+1. Select **Multi-Output (7xStereo)** in Logic Pro and use **+** on the instrument strip to add two auxiliaries. In a VST3 host activate the first two dry buses.
+2. Select a dry mode that allows separate assignments. Assign two parts to different output groups under **OUTPUT ASGN**. Play each part alone and check its meter.
+3. Mute Mix while listening to the dry taps to avoid hearing the same parts twice. Save the project to retain the host connections.
+
+## Routing in a DAW
 
 Enable the desired independent buses in the host. Select a non-effect output
 mode in PATCH > COMMON > OUT: modes 1–20 or even modes 22–50. Set each part's
@@ -62,4 +68,4 @@ or a human host session. Strict signatures and source pins are checked separatel
 Core/loader sanitizer tests cover bounded optional-buffer clearing; the JUCE
 workers and host wrappers are not built with sanitizers in this checkpoint.
 
-See `references/host-multi-output-0.0.26.json` for completed run evidence.
+[Recording separate outputs](user-guide.md#recording-separate-outputs) · [Validation results](release-readiness.md)

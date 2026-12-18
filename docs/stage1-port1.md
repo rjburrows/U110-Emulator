@@ -83,7 +83,7 @@ The external-ROM regression preserves every historical capture through Stage 1g,
 checks the admitted native read/write, crosses mute/P2.4 diagnostic levels, and
 compares CPU/RAM/PCM/LCD state with quiet logging. Release, sanitizer core/worker,
 private loader/processor and actual VST3/direct-AU results are recorded in
-references/verification.json. Neither the original D20 tree nor installed Logic
+private validation logs. Neither the original D20 tree nor installed Logic
 bundles were changed. The approved 1440 x 148 faceplate and oversized LCD remain
 unchanged; native DAW scanning/relaunch has not been retested.
 

@@ -20,8 +20,7 @@ reference's 50 x 24 format, bevel, hover/press treatment and centred top lens.
 Only PART and EDIT have lenses, coloured red. Their state comes solely from
 firmware LED writes; clicking a button or entering an arbitrary edit page does
 not manufacture an LED state. This follows the U-110 wiring while using the
-requested D20 placement. See `references/midi-indicators-0.0.22.json` for source
-hashes; neither the external manual nor the D20 working tree is changed.
+D-20 placement.
 
 ## Inbound feedback
 

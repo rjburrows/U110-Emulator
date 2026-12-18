@@ -89,6 +89,4 @@ acknowledgements. A budget may truncate semantic events; use the final summary
 for completion. Default Machine/probe output is unchanged. Public fixtures
 verify the same samples and complete CPU/device snapshots with tracing on/off.
 
-See `references/native-envelope-verification.json` for captured results, scope,
-source hashes and validation logs. No generated audio or Roland ROM bytes are
-included in those records.
+Private validation logs are excluded from the release.

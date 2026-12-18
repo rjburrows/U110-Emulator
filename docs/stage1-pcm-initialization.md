@@ -72,8 +72,7 @@ raising the default does not bypass a device access or modify firmware.
 - `--stage0`, `--stage1a` and `--stage1b` reproduce all three historical captures
   byte-for-byte. The imported CPU and original D-20/source-ROM folders are unchanged.
 
-Evidence is in `references/stage1c-reset-trace.jsonl`,
-`stage1c-reset-full.jsonl` and `pcm-initialization-summary.json`.
+The validation traces remain private.
 
 ## Next work
 

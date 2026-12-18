@@ -1,4 +1,5 @@
 """Local packaging policy checks. No installer compiler, ROMs or network."""
+import re
 import hashlib
 from pathlib import Path
 import struct
@@ -35,6 +36,34 @@ class ReleaseChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.check_file(path, path.name, {hashlib.sha256(b"synthetic").hexdigest()})
 
+    def test_offline_guides(self):
+        docs = self.root / "Documentation"
+        source = docs / "Source"
+        for name in ("docs/README.md", "docs/installation.md", "docs/packaging.md", "docs/licensing.md", "THIRD_PARTY.md"):
+            original = release.REPO / name
+            release.copy_file(original, source / name)
+            for link in re.findall(r"\]\(([^)\s]+)\)", original.read_text(encoding="utf-8")):
+                target = link.split("#")[0]
+                if target and ":" not in target:
+                    path = (original.parent / target).resolve()
+                    release.copy_file(path, source / path.relative_to(release.REPO))
+        release.write_package_guides(docs)
+        for name in ("Guides.md", "Installation.md", "packaging.md", "Licenses/licensing.md", "Licenses/THIRD_PARTY.md"):
+            guide = docs / name
+            for link in re.findall(r"\]\(([^)\s]+)\)", guide.read_text(encoding="utf-8")):
+                target = link.split("#")[0]
+                if target and ":" not in target:
+                    resolved = (guide.parent / target).resolve()
+                    self.assertIn(source.resolve(), resolved.parents)
+                    self.assertTrue(resolved.is_file(), link)
+        installation = (docs / "Installation.md").read_text(encoding="utf-8")
+        self.assertIn("(#rom-selection)", installation)
+        self.assertIn("(Source/README.md#availability)", installation)
+        self.assertIn("(Source/docs/user-guide.md)", installation)
+        (source / "docs/user-guide.md").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing guide target"):
+            release.write_package_guides(docs)
+
     def test_inno_identity(self):
         import uuid
         spec = (release.REPO / "packaging/windows/U110Emulator.iss").read_text()
@@ -43,6 +72,8 @@ class ReleaseChecks(unittest.TestCase):
         self.assertIn("AppName=" + release.PRODUCT, spec)
         self.assertIn("AppPublisher=MIDI Vintage", spec)
         self.assertIn("U110-LICENSE.txt", spec)
+        self.assertIn(r'{app}\Documentation\Installation.md', spec)
+        self.assertIn(r'{group}\Uninstall U-110 Emulator', spec)
 
     def test_mac_distribution(self):
         import plistlib

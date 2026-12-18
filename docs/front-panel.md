@@ -1,13 +1,13 @@
-# U-110 drawn front panel (0.0.8)
+# Front-panel design history
+
+For current controls see the [user guide](user-guide.md#using-the-front-panel). The original design notes below describe earlier builds.
 
 The 0.0.28 faceplate uses the supplied U-110 hardware photo for the left-hand
 branding and controls. The blue PCM SOUND MODULE legend extends above the
 left edge of the LCD bezel. The panel includes six buttons, four card slots,
 a 16-column LCD, red PART and EDIT lamps, and a flat green MIDI MESSAGE bar.
 
-Current 0.0.24: the header uses Config/SysEx/Audition/Tools; LCD bezel width is
-310 with all 16 cells retained, per the user's explicit revision. See
-[current menu and geometry scope](d20-menus-native-sysex.md).
+Version 0.0.24 introduced Config, SysEx, Audition and Tools and retained 16 LCD characters.
 
 0.0.22: firmware-connected controls/LCD, D20-style caps with centred red
 PART/EDIT lenses, green MIDI MESSAGE and per-channel LCD feedback are implemented.
@@ -41,7 +41,7 @@ replica or an identified hardware CGROM/font reproduction.
 
 ## Display and control behavior
 
-For Page Jump, Command-click PART/JUMP to hold it, then click Left, Right, DEC
+For Page Jump, Command-click PART/JUMP on macOS or Ctrl-click it on Windows to hold it, then click Left, Right, DEC
 or INC/ENTER to recall the assigned Page Mark. The held cap has a blue outline.
 The regular click releases the combination. Command-click PART/JUMP again to
 release it without pressing a second button. See the owner's manual, page 45.
@@ -92,10 +92,7 @@ observations apply to 0.0.7; the new 0.0.8 bundles pass the automated real VST3 
 direct AU-factory checks, not an additional Logic/Bitwig session test.
 The installed/open Logic version has not been replaced while the host is running.
 
-Evidence: `references/front-panel-reference.json`,
-`host-validation-0.0.7.json`, `verification.json` and the Release/sanitizer logs.
-The release includes actual rack/editor preview PNGs. The user-supplied reference
-photos remain external and unmodified.
+See the [current panel image](images/u110-panel.png). The original reference photos remain external.
 
 ## D20 LCD consistency implemented in 0.0.13
 
@@ -112,4 +109,4 @@ approved faceplate/bezel dimensions. Actual editor/rack PNGs verify the result; 
 All six buttons now drive the native firmware, with live LCD/CGRAM and Part/Edit
 LED snapshots. The approved geometry and D20 font metrics above are retained.
 Historical inert-control limitations above describe earlier builds. See
-[panel/patch use and acceptance](panel-patches.md). Card slots remain inactive.
+[panel/patch use and acceptance](panel-patches.md). The slots became interactive in a later build. See [PCM card setup](pcm-card-inventory.md#insert-or-remove-a-card).

@@ -63,7 +63,7 @@ The probe operates original panel/MIDI inputs and emits only derived diagnostics
 coverage across all accumulation sizes and shared/independent destinations.
 Native-engine tests also check six-stream block-partition identity, supported/
 unsupported profiles, invalid-rate clearing and allocation-free optional rendering.
-See `references/dry-output-routing-0.0.25.json` for completed run evidence.
+See [host output validation](host-multi-output.md#validation).
 
 ## Multitimbral support
 

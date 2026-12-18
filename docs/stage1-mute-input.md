@@ -26,7 +26,7 @@ The comparison used the read-only D20 FrontPanel.cpp, with no custom typeface
 override found in its plug-in sources. Both products request the same symbolic
 JUCE default monospaced typeface; no particular bundled font or exact hardware
 CGROM is claimed. Source digest and matching metrics are recorded in
-references/lcd-d20-rendering.json. Actual full-editor and rack PNGs are rendered
+private LCD comparison notes. Actual full-editor and rack PNGs are rendered
 by the private JUCE fixture and visually checked for alignment and clipping.
 
 ## Powered-board ALL MUTE input
@@ -87,7 +87,7 @@ correct branching, unchanged latch/firmware, diagnostic/quiet invariance and
 strict refusal of full-byte/other-bit/other-port reads. Private tests check the
 native branch, subsequent stop, peripheral state and longer-budget invariance.
 Release/JUCE, sanitizer core/worker and bundle checks are recorded in
-references/verification.json; JUCE/wrappers are not sanitized. New bundles are
+private validation logs; JUCE/wrappers are not sanitized. New bundles are
 not installed over the running Logic version.
 
 ## Next steps toward audio
@@ -117,7 +117,7 @@ independent single-voice and MIDI/audio acceptance.
 
 The parallel D20 working tree now differs from the older pinned snapshot;
 its LCD reference source still matches the comparison digest. Those external
-changes are recorded in references/d20-external-observation-0.0.13.json and were
+changes are recorded in private comparison notes and were
 not written by this task. Evaluate any newer D20 CPU/runtime changes separately
 before audio integration, with provenance and regression evidence; keep the
 current U-110 imports and preserved archives pinned until then.

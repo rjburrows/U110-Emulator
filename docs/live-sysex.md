@@ -1,5 +1,5 @@
 > Historical offline-candidate utility (0.0.21–23). The 0.0.24 product now uses
-> [live firmware routes](d20-menus-native-sysex.md); these external job controls
+> [live firmware routes](midi-and-sysex.md); these external job controls
 > are no longer exposed. Keep this document as provenance for the retained tests.
 
 # Live MIDI / SysEx — 0.0.21 development preview
@@ -38,8 +38,7 @@ CoreMIDI loopback is **skipped** with -10833 because its service is unavailable
 from the execution environment. This is not a successful OS port-routing test.
 The user has no connected physical U-110; hardware round trips remain deferred.
 Upstream JUCE message assembly bounds are not certified by the bounded local FIFO.
-No physical transfer or new Logic acceptance is claimed. See the processor log
-and `references/panel-responsiveness-0.0.21.json` for the current preview's results.
+No physical transfer or new Logic acceptance is claimed. See [current validation](release-readiness.md).
 
 ## External factory bank software loopback
 

@@ -63,7 +63,7 @@ the host mix pair; 0.0.26 adds the limited host bus bridge described above.
 Development preview 0.0.24 adopts D20-style Config, SysEx, Audition and Tools,
 native Cold/Warm boot, and live firmware SysEx routes. External file helpers,
 Panic and Reload are removed from the editor. The LCD loses blank margin while
-retaining all 16 characters. See [menus, boots, transport and limits](d20-menus-native-sysex.md).
+retaining all 16 characters. See [menus, boots, transport and limits](midi-and-sysex.md).
 The subsequent [output/effects audit](output-effects-investigation.md) visits
 all 50 native output modes and all four effect parameter ranges; routed/effected
 audio is still the next implementation checkpoint.

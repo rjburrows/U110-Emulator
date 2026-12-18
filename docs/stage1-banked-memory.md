@@ -60,8 +60,7 @@ performs 1,731 backup-SRAM byte writes. External SRAM is selected but has not ye
 been accessed by this firmware path. The next work is PCM-register initialization,
 which precedes the LCD in the currently observed boot order.
 
-`references/stage1b-reset-trace.jsonl` contains the default bounded capture;
-`stage1b-reset-full.jsonl` contains all 2,929 instruction events. The regression
+The full private trace contains 2,929 instruction events. The regression
 compares independent runs and both floating-input levels, including both RAM
 SHA-256 values and the CPU's general-register SHA-256. `--stage0` and `--stage1a`
 continue to reproduce their historical captures byte-for-byte.

@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import plistlib
+import posixpath
 import re
 import shutil
 import struct
@@ -90,11 +91,36 @@ def copy_sources(dest, rom_hashes):
         copy_file(path, dest / name)
 
 
+def write_package_guides(docs):
+    """Keep the Start menu and ZIP entry points linked to the bundled source tree."""
+    source = docs / "Source"
+    for original, installed in (
+        ("docs/installation.md", "Installation.md"),
+        ("docs/README.md", "Guides.md"),
+        ("docs/packaging.md", "packaging.md"),
+        ("docs/licensing.md", "Licenses/licensing.md"),
+        ("THIRD_PARTY.md", "Licenses/THIRD_PARTY.md"),
+    ):
+        def redirect(match):
+            link = match.group(1)
+            relative, _, fragment = link.partition("#")
+            if not relative or re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", relative):
+                return match.group(0)
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(original), relative))
+            if target.startswith(("../", "/")) or not (source / target).is_file():
+                raise ValueError(f"Missing guide target in {original}: {link}")
+            path = posixpath.relpath("Source/" + target, posixpath.dirname(installed) or ".")
+            return "](" + path + ("#" + fragment if fragment else "") + ")"
+
+        text = (source / original).read_text(encoding="utf-8")
+        output = docs / installed
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(re.sub(r"\]\(([^)\s]+)\)", redirect, text), encoding="utf-8")
+
+
 def copy_notices(juce, dest):
     for src, name in [
         (REPO / "LICENSE", "U110-LICENSE.txt"),
-        (REPO / "THIRD_PARTY.md", "THIRD_PARTY.md"),
-        (REPO / "docs/licensing.md", "licensing.md"),
         (juce / "LICENSE.md", "JUCE-LICENSE.md"),
         (REPO / "patches/juce-8.0.15/NOTICE.md", "JUCE-U110-MIDI-NOTICE.md"),
     ]:
@@ -300,11 +326,10 @@ def main(argv=None):
         label = f"U110Emulator-{version}-{'macOS' if system == 'Darwin' else 'Windows'}-{arch}"
         stage = stage.rename(work / label)
         docs = stage / "Documentation"
-        copy_file(REPO / "docs/installation.md", docs / "Installation.md")
-        copy_file(REPO / "docs/packaging.md", docs / "packaging.md")
         copy_file(REPO / "packaging/README.txt", stage / "README.txt")
         copy_notices(juce, docs / "Licenses")
         copy_sources(docs / "Source", rom_hashes)
+        write_package_guides(docs)
         juce_version = (juce / "modules/juce_core/juce_core.h").read_text(encoding="utf-8")
         if not re.search(r"version:\s+8\.0\.15\b", juce_version):
             raise ValueError("Release recipe is validated with JUCE 8.0.15; adapt explicitly for other versions")

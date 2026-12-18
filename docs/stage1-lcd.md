@@ -93,8 +93,6 @@ and a blank display; it exhausts its cycle budget with nine unconsumed completio
 edges. This checks that the observed banner depends on native interrupt-driven
 LCD queue processing. It does not prove physical interrupt timing.
 
-Evidence: `references/stage1d-reset-trace.jsonl`, `stage1d-device-trace.jsonl`,
-`stage1d-no-irq.jsonl`, `lcd-startup-summary.json` and `verification.json`.
 Historical `--stage1c` preserves the first-LCD-command checkpoint.
 
 The next step is to trace ADC channel 0's power/battery sensing circuit and model

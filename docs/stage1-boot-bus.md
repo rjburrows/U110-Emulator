@@ -46,9 +46,7 @@ Execution reaches instruction `0x4390`, a read-modify-write of Port 2 that clear
 bit 7. The probe stops at its read, at 399 completed oscillator periods and
 23 instructions started. It does not substitute a guessed Port 2 value.
 
-`references/stage1-reset-trace.jsonl` records the verified run. The private-ROM
-regression checks two independent runs against it and also reproduces the
-historical `references/reset-trace.jsonl` byte-for-byte with `--stage0`.
+The private regression compared two independent runs and reproduced the original reset trace byte for byte with `--stage0`.
 
 ## Validation
 

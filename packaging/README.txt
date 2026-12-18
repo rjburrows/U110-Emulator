@@ -1,15 +1,17 @@
-U-110 Emulator | MIDI Vintage | Experimental test build
+U-110 Emulator | Independent experimental test build
 
-Close all DAWs and the standalone app before installation. Back up your projects.
-No ROMs, PCM card images or patch dumps are included. Choose your own compatible
-firmware and four internal wave ROMs in Config.
+Close your DAW and Standalone before updating. Back up projects and banks.
+Supply your own authorized U-110 firmware and four internal wave ROMs.
+Select their folder in Config and press Audition when U110 Ready appears.
 
-macOS: the same universal binaries run natively on Apple Silicon and Intel.
-Choose Standalone, AU or VST3 in Customize. Logic Pro uses AU.
-Windows x64: choose Standalone or VST3 and confirm the VST3 scan location.
-For manual copies see Documentation/Installation.md. Avoid duplicate plug-ins
-in both user and system folders. These test builds are not notarised.
+For a keyboard or sound device, open Options > Audio/MIDI Settings.
+Save your DAW project for track recall. A startup default applies to new instances.
 
-Matching project source and notices are in Documentation/Source and
-Documentation/Licenses. See Source/docs/licensing.md for credits.
-Roland Corporation has no affiliation with and does not endorse this project.
+On macOS, choose Standalone, AU or VST3 in Customize. Logic Pro uses AU.
+On Windows x64, choose Standalone or VST3 and confirm the scan folder.
+Avoid duplicate copies in your user and system plug-in folders.
+
+Open Documentation/Installation.md for installation, updates and removal.
+Open Documentation/Guides.md for playing, MIDI, saving and troubleshooting.
+Source code and license notices are in Documentation/Source and Documentation/Licenses.
+Roland Corporation has no affiliation with this project and does not endorse it.

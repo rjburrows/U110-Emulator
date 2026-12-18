@@ -7,7 +7,7 @@
   remain unverified or incomplete. Service diagnostics cannot verify analogue sound.
 - Of the 15 catalogued card identities, only SN-U110-08 and -09 have been
   exercised here with matching images. Missing external files can affect recall.
-- Logic Pro users should route recorded SysEx through [IAC](d20-menus-native-sysex.md).
+- Logic Pro users should route recorded SysEx through [IAC](midi-and-sysex.md).
   Select a single input route. Direct input accepts up to 266 bytes per frame
   including F0 and F7. After five seconds without progress, stop the sender,
   choose **Reset input** and replay the complete transfer. A full bank consists

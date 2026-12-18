@@ -1,8 +1,6 @@
-# Local release preparation
+# Building installers
 
-The intended public repository name is **rjburrows/U110-Emulator**. This document
-does not create a remote. The workflow is manual only and has read-only repository
-permissions. It does not publish a release, push commits or install software.
+The [manual workflow](../.github/workflows/package.yml) builds macOS and Windows packages for the selected revision. It has read-only repository permissions and uploads artifacts without publishing a release.
 
 ## Build inputs
 
@@ -29,8 +27,7 @@ Keep dependency checkouts and private media outside tracked source.
 
 ## Windows validation through GitHub Actions
 
-After publication is authorised and the workflow is on the default branch,
-select **Actions → Build installers → Run workflow** on the release branch or
+Once the workflow is on the default branch, select **Actions → Build installers → Run workflow** on the release branch or
 tag. Record the run URL and confirm its commit matches the local candidate.
 One dispatch builds both Windows x64 and universal macOS. No local Windows
 installer build is needed.
@@ -56,6 +53,6 @@ The collection job verifies all four downloads before retaining
 
 Inspect the source snapshot, notices and Build-info.json. Verify hashes again
 after downloading. Check installation, upgrade, removal, duplicate plug-ins and
-DAW recall on clean machines. The workflow has no Developer ID, notarisation or
+DAW recall on clean machines. The workflow has no Developer ID, notarization or
 Authenticode credentials. Compilation alone does not establish host support.
 See [validation status](release-readiness.md).
