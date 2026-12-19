@@ -2,7 +2,7 @@
 
 ![U-110 Emulator front panel showing P-01 Ac.Piano on MIDI channel 1 and four empty PCM card slots](docs/images/u110-panel.png)
 
-An independent, firmware-driven Roland U-110 emulator. **Version 0.0.37 is an experimental test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six parts, edit and store 64 internal patches, and use up to four PCM cards.
+An independent, firmware-driven Roland U-110 emulator. **Version 0.0.38 is a local test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six parts, edit and store 64 internal patches, and use up to four PCM cards.
 
 This preview is for personal exploration and demonstration. Roland Corporation has no affiliation with this project and has neither endorsed nor sponsored it. Credit for the original instrument, firmware, sounds, branding and documentation belongs to Roland Corporation and the respective rights holders.
 
@@ -40,7 +40,7 @@ Use **Config → Zoom** to scale the editor from 75% to 250%. See [panel shortcu
 
 - **Patches and parts.** Use **INC** and **DEC** to change patches. The factory control channel is 16. Each part plays on the receive channel assigned in the patch. [Panel controls](docs/panel-patches.md) · [Part editing](docs/part-editing-and-allocation.md)
 - **Separate outputs.** In Logic Pro choose **Multi-Output (7xStereo)** for the stereo mix and six independent mono signals, each duplicated across a stereo pair. The 35 dry modes support separate outputs. The 15 effects modes use Mix only. Audible chorus and tremolo are still incomplete. [Output routing](docs/host-multi-output.md)
-- **PCM cards.** Right-click a slot or open **Config → PCM cards** to insert or remove a `.bin` or `.rom` image. Use the original **Tone Media** and **Tone Number** controls to select a sound. Keep the image files in place for project recall. [Card setup](docs/pcm-card-inventory.md)
+- **PCM cards.** Extract ZIPs first. All 19 supported libraries accept standard and reversed-page dumps. Right-click a slot or open **Config → PCM cards** to insert or remove a `.bin` or `.rom` image. Use the original **Tone Media** and **Tone Number** controls to select a sound. Keep the image files in place for project recall. [Card setup](docs/pcm-card-inventory.md)
 - **Startup and recall.** Standalone normally resumes your last session. Choose **On launch: Use startup default** to start with the same bank as new plug-in instances. Each firmware revision has its own default. [Startup guide](docs/startup-defaults.md) · [Older projects](docs/native-only.md)
 
 ## Logic Pro and SysEx
@@ -118,3 +118,7 @@ replaced bundles under `u110-local-backups` in the build directory. The option
 defaults to OFF for fresh build directories.
 
 </details>
+
+### Standalone application icon
+
+The standalone app uses its model-specific front-panel icon in Finder and the macOS Dock, including when minimized. Dock display was verified manually on macOS.

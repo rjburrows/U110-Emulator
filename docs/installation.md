@@ -75,7 +75,7 @@ For keyboard input and audio device selection, see [Standalone](standalone.md).
 3. Optionally load your own bank and [save a starting state](startup-defaults.md).
 4. Restart your DAW and select MIDI Vintage → U-110 Emulator. In Logic use the AU and choose stereo or [multi-output](host-multi-output.md). Use [IAC for recorded SysEx](midi-and-sysex.md). Keep input and return routes separate.
 
-Optional [PCM cards](pcm-card-inventory.md) use four slots. Right-click a slot to insert or remove a raw image. The two verified 524288-byte images are SN-U110-08 Synthesizer and SN-U110-09 Guitar & Keyboards. Keep external images in place for project recall.
+Optional [PCM cards](pcm-card-inventory.md) use four slots. Right-click a slot to insert or remove a raw image. Extract archives before selecting a recognized .bin or .rom image. Both supported layouts are detected automatically. Keep external images in place for project recall.
 
 ## Updates and uninstallation
 

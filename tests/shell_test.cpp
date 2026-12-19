@@ -463,6 +463,27 @@ void pcmCardConfiguration(const char* directory,const char* card08,const char* c
     midi.addEvent(juce::MidiMessage::programChange(16,1),0);
     render(40);
     const auto initial=settled(source);
+    const auto library = juce::SystemStats::getEnvironmentVariable("U110_TEST_CARD_DIR", "");
+    if (library.isNotEmpty()) {
+        const auto file = [&](const char* name) {
+            return juce::File(library).getChildFile(name).getFullPathName().toStdString();
+        };
+        const auto organ = file("sn-u110-01.bin"), spla = file("sn-spla-01.bin");
+        for (bool reverse : {false, true}) {
+            check(source.session.requestCard(3, reverse ? spla : organ) != 0, "Mount media 01");
+            const auto before = settled(source);
+            check(before.cards[3].mounted, "First card mounted");
+            render(10);
+            check(source.session.requestCard(0, reverse ? organ : spla) != 0, "Attempt conflicting card");
+            const auto after = settled(source);
+            const auto result = source.session.editorStatus(false).cardChange;
+            check(after.cards == before.cards && result.status == CardChangeResult::Status::Duplicate &&
+                  result.occupiedSlot == 3 && result.detail.find("Tone Media 01") != std::string::npos,
+                  "Media 01 collision preserves existing card in either order");
+            check(source.session.requestCard(3, {}) && !settled(source).cards[3].mounted, "Remove media 01");
+            render(10);
+        }
+    }
     check(source.session.requestCard(1,path),"Insert card 08 into slot 2");
     auto view=settled(source);
     render(40);

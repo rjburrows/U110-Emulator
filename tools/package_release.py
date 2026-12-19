@@ -349,7 +349,8 @@ def main(argv=None):
             if system == "Darwin":
                 mac_installer(stage, targets[1], version, arch, minimum, work, args.installer_identity)
             else:
-                run(args.iscc, f"/DPayloadDir={stage}", f"/DReleaseVersion={version}",
+                run(args.iscc, f"/DAppIcon={build / 'plugin/U110Emulator_artefacts/JuceLibraryCode/icon.ico'}",
+                    f"/DPayloadDir={stage}", f"/DReleaseVersion={version}",
                     f"/DOutputDir={output}", f"/DOutputName={label}-Setup",
                     REPO / "packaging/windows/U110Emulator.iss")
         make_zip(stage, targets[0])

@@ -3,12 +3,18 @@ if(APPLE)
   list(APPEND U110_FORMATS AU)
 endif()
 juce_add_plugin(U110Emulator
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/AppIcon.png"
   COMPANY_NAME "MIDI Vintage" BUNDLE_ID "org.midivintage.u110emulator"
   # Preserve the registered AU and VST3 identities for existing projects.
   PLUGIN_MANUFACTURER_CODE Rmid PLUGIN_CODE Uone PRODUCT_NAME "U-110 Emulator"
   IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT TRUE IS_MIDI_EFFECT FALSE
   EDITOR_WANTS_KEYBOARD_FOCUS FALSE COPY_PLUGIN_AFTER_BUILD FALSE
   FORMATS ${U110_FORMATS})
+if(APPLE)
+    # Only the app owns its Dock tile. Never set a DAW's application icon.
+    target_sources(U110Emulator_Standalone PRIVATE DockIcon.mm)
+    set_source_files_properties(DockIcon.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
 set(U110_PLUGIN_OUTPUT_DIR "" CACHE PATH "Optional clean bundle staging directory (outside synced folders)")
 if(U110_PLUGIN_OUTPUT_DIR)
   set_target_properties(U110Emulator PROPERTIES

@@ -8,6 +8,8 @@
 #endif
 
 [Setup]
+SetupIconFile={#AppIcon}
+UninstallDisplayIcon={uninstallexe}
 AppId={{93155E31-05A9-47CD-B4B6-00D1BC23E177}
 AppName=U-110 Emulator
 AppPublisher=MIDI Vintage

@@ -7,6 +7,10 @@ void heading(juce::Label& label, const char* text) {
     label.setInterceptsMouseClicks(false, false);
 }
 juce::String cardNumber(unsigned number) {
+    if (number == u110::spla01) return "SN-SPLA-01";
+    if (number == 25) return "Musitronics 25";
+    if (number == 30) return "SN-MV30-02";
+    if (number == 31) return "SN-MV30-01";
     return "SN-U110-" + juce::String(number).paddedLeft('0', 2);
 }
 juce::String cardDescription(const u110::PcmCardSlot& card) {
@@ -527,7 +531,7 @@ void U110Editor::updateTools(int fault) {
     const auto layout = loaderProcessor.auxiliaryLayout.load();
     const auto deferred = loaderProcessor.deferredBlocks.load();
     const auto overflows = loaderProcessor.deferredOverflows.load();
-    const std::array<std::uint64_t, 11> values{current.loaded,
+    const std::array<std::uint64_t, 12> values{current.loaded,
                                                std::uint64_t(fault),
                                                dry,
                                                ports.received,
@@ -537,6 +541,7 @@ void U110Editor::updateTools(int fault) {
                                                deferred,
                                                overflows,
                                                statusRevision,
+                                               displayedCardRevision,
                                                loaderProcessor.session.warmRecoveryAttempted()};
     if (diagnostics.getText().isNotEmpty() && values == lastToolValues)
         return;
@@ -567,6 +572,12 @@ void U110Editor::updateTools(int fault) {
                   (loaderProcessor.session.warmRecoveryAttempted() ? " | Warm boot tried"
                                                                    : " | Warm boot available");
     }
+    juce::String cardInfo;
+    for (unsigned i = 0; i < displayedCards.size(); ++i) {
+        const auto& card = displayedCards[i];
+        if (!card.path.empty())
+            cardInfo += "\nSlot " + juce::String(i + 1) + ": " + cardNumber(card.number) + " | " + card.layout();
+    }
     diagnostics.setText(
         juce::String("U-110 Emulator ") + JucePlugin_VersionString + "\nNative U-110 firmware | " +
             (current.loaded ? "ROMs loaded" : "ROMs not loaded") +
@@ -575,7 +586,7 @@ void U110Editor::updateTools(int fault) {
             "\nDeferred blocks: " + juce::String(deferred) + " | Overflows: " + juce::String(overflows) +
             "\nDirect SysEx packets received: " + juce::String(juce::int64(ports.received)) +
             "\nFirmware SysEx packets sent: " + juce::String(juce::int64(ports.sent)) +
-            "\nHost SysEx frames dropped: " + juce::String(audioDrops),
+            "\nHost SysEx frames dropped: " + juce::String(audioDrops) + cardInfo,
         juce::dontSendNotification);
 }
 void U110Editor::updateStatus(int fault) {

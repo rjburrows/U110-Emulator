@@ -156,6 +156,7 @@ PcmCardImages prepareCards(u110::PcmCardSlots& desired, const u110::PcmCardSlots
         if (card.path.empty())
             continue;
         if (card.path == active[slot].path && card.sha256 == active[slot].sha256 && cached[slot]) {
+            card.reversedPages = active[slot].reversedPages;
             card.mounted = true;
             images[slot] = cached[slot];
             continue;
@@ -171,7 +172,11 @@ PcmCardImages prepareCards(u110::PcmCardSlots& desired, const u110::PcmCardSlots
     }
     if (changed && images[*changed]) {
         for (unsigned slot = 0; slot < desired.size(); ++slot)
-            if (slot != *changed && desired[slot].sha256 == desired[*changed].sha256)
+            if (u110::mediaConflict(desired[slot], desired[*changed]))
+                throw CardChangeError(CardChangeResult::Status::Duplicate,
+                                      "SN-U110-01 and SN-SPLA-01 both use Tone Media 01. Remove the card in slot " +
+                                          std::to_string(slot + 1) + " first.", slot);
+            else if (slot != *changed && desired[slot].sha256 == desired[*changed].sha256)
                 throw CardChangeError(CardChangeResult::Status::Duplicate,
                                       "This PCM card image is already assigned to slot " +
                                           std::to_string(slot + 1) + ".",
@@ -183,7 +188,7 @@ PcmCardImages prepareCards(u110::PcmCardSlots& desired, const u110::PcmCardSlots
         if (desired[slot].sha256.empty())
             continue;
         for (unsigned previous = 0; previous < slot; ++previous) {
-            if (desired[slot].sha256 != desired[previous].sha256)
+            if (!u110::mediaConflict(desired[slot], desired[previous]) && desired[slot].sha256 != desired[previous].sha256)
                 continue;
             desired[slot] = {};
             images[slot].reset();

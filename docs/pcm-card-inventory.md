@@ -1,6 +1,6 @@
 # PCM card inventory
 
-Two 512 KiB card images were verified privately. U-220 wave ROMs
+All 19 libraries passed a sample playback test in the emulator. U-220 wave ROMs
 4 and 5 match the current MAME catalog entries for SN-U110-08 and SN-U110-09
 by size, CRC32 and SHA-1. Both can be used without conversion in the U-110 emulator. Roland lists both sound libraries as built into the U-220's internal
 ROM. [MAME U-110 PCM card catalog](https://raw.githubusercontent.com/mamedev/mame/master/hash/u110_card.xml)
@@ -8,21 +8,23 @@ and [Roland SN-U110 catalog](https://support.roland.com/hc/en-us/articles/201942
 
 | Card | Sound library | Private validation result |
 | --- | --- | --- |
-| SN-U110-01 | Pipe Organs and Harpsichords | Untested |
-| SN-U110-02 | Latin and FX Percussion | Untested |
-| SN-U110-03 | Ethnic | Untested |
-| SN-U110-04 | Electric Grand Pianos and Clavi | Untested |
-| SN-U110-05 | Orchestra Strings | Untested |
-| SN-U110-06 | Orchestra Winds | Untested |
-| SN-U110-07 | Electric Guitars | Untested |
+| SN-U110-01 | Pipe Organs and Harpsichords | Sample playback passed |
+| SN-U110-02 | Latin and FX Percussion | Sample playback passed |
+| SN-U110-03 | Ethnic | Sample playback passed |
+| SN-U110-04 | Electric Grand Pianos and Clavi | Sample playback passed |
+| SN-U110-05 | Orchestra Strings | Sample playback passed |
+| SN-U110-06 | Orchestra Winds | Sample playback passed |
+| SN-U110-07 | Electric Guitars | Sample playback passed |
 | SN-U110-08 | Synthesizer | Verified card-ROM identity; U-220 dump |
 | SN-U110-09 | Guitar & Keyboards | Verified card-ROM identity; U-220 dump |
-| SN-U110-10 | Rock Drums | Untested |
-| SN-U110-11 | Sound Effects | Untested |
-| SN-U110-12 | Sax & Trombone | Untested |
-| SN-U110-13 | Super Strings | Untested |
-| SN-U110-14 | Super Acoustic Guitar | Untested |
-| SN-U110-15 | Super Brass | Untested |
+| SN-U110-10 | Rock Drums | Sample playback passed |
+| SN-U110-11 | Sound Effects | Sample playback passed |
+| SN-U110-12 | Sax & Trombone | Sample playback passed |
+| SN-U110-13 | Super Strings | Sample playback passed |
+| SN-U110-14 | Super Acoustic Guitar | Sample playback passed |
+| SN-U110-15 | Super Brass | Sample playback passed |
+
+See [additional libraries and Tone Media numbers](pcm-cards.md#supported-libraries) for the MV-30, SPLA and Musitronics cards.
 
 The [card identification table](../src/pcm_cards.cpp) contains the supported image checksums. Card images stay external.
 
@@ -43,7 +45,7 @@ Each image listed below is 512 KiB. Only the first four are required.
 
 Right-click one of the four front-panel slots and choose **Insert PCM card**,
 or select the corresponding row under **Config > PCM cards**. Select a
-recognized 512 KiB SN-U110 `.bin` or `.rom` image. The inserted card shows its
+recognized PCM card `.bin` or `.rom` image. The inserted card shows its
 number on the panel and its library name in both menus. The same slot menu
 offers **Remove PCM card**. Choosing another image replaces the current card.
 
@@ -64,8 +66,7 @@ validated raw and decoded card banks by image hash, regardless of slot. Use **In
 to locate the file again. ROMs remain external to the saved state.
 
 The card catalog recognizes the raw SN-U110-01 through SN-U110-15 image
-identities published by MAME. Software playback was verified with the
-available SN-U110-08 and SN-U110-09 images.
+identities published by MAME. See [image formats](pcm-cards.md#image-formats) for alternate dump layouts and the optional library test.
 
 ## Offline prototype
 
