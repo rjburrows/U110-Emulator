@@ -1033,7 +1033,8 @@ void hostActivity() {
     while(!isLit() && std::chrono::steady_clock::now()<end){std::this_thread::sleep_for(std::chrono::milliseconds(5));juce::Timer::callPendingTimersSynchronously();}
     check(isLit(),"Real editor timer displays the callback MIDI activity");
     processor.requestAudition();processor.processBlock(audio,midi);check(processor.midiActivity.snapshot().all==snapshot.all,"Audition without loaded firmware does not flash the MIDI indicator");
-    const auto expiry=std::chrono::steady_clock::now()+std::chrono::milliseconds(300);
+    // Allow for delayed GUI timer delivery on shared CI runners. The unit test checks the 120 ms hold.
+    const auto expiry=std::chrono::steady_clock::now()+std::chrono::seconds(3);
     while(isLit() && std::chrono::steady_clock::now()<expiry){std::this_thread::sleep_for(std::chrono::milliseconds(5));juce::Timer::callPendingTimersSynchronously();}
     check(!isLit(),"Actual editor lamp expires while no further audio callbacks run");
     check(processor.session.audioFault()==0,"System/SysEx activity observation does not change native input acceptance");
