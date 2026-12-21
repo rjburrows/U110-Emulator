@@ -2,6 +2,13 @@
 
 These notes describe the scope at each checkpoint. For current behavior, see the [project README](../README.md).
 
+### 0.0.38
+
+- Reduced firmware memory and timer processing costs and shortened idle rendering slices.
+- Preserved deferred MIDI ordering across DAW pauses, isolated firmware reloads and added preallocated SysEx output buffers.
+- Added transport diagnostics, hidden editor optimizations, [repeatable performance comparisons](processor-performance.md) and session endurance tests.
+- Updated standalone artwork and macOS Dock handling. The macOS standalone app now uses a native title bar and menu bar.
+
 ### 0.0.37
 
 - A returning host uses a nonblocking handover. If the idle worker still owns

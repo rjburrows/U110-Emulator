@@ -2,7 +2,7 @@
 
 ![U-110 Emulator front panel showing P-01 Ac.Piano on MIDI channel 1 and four empty PCM card slots](docs/images/u110-panel.png)
 
-An independent, firmware-driven Roland U-110 emulator. **Version 0.0.38 is a local test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six parts, edit and store 64 internal patches, and use up to four PCM cards.
+An independent, firmware-driven Roland U-110 emulator. **Version 0.0.38 is an experimental test build.** The original firmware runs the front panel, patch editor and MIDI processing. You can play six parts, edit and store 64 internal patches, and use up to four PCM cards.
 
 This preview is for personal exploration and demonstration. Roland Corporation has no affiliation with this project and has neither endorsed nor sponsored it. Credit for the original instrument, firmware, sounds, branding and documentation belongs to Roland Corporation and the respective rights holders.
 
@@ -17,11 +17,11 @@ This preview is for personal exploration and demonstration. Roland Corporation h
 | macOS 11 or later, Apple Silicon or Intel | Yes | Yes | Yes |
 | Windows x64 | Yes | — | Yes |
 
-The universal Mac build includes both architectures. Logic Pro uses the Audio Unit (AU). Both installer builds passed on GitHub Actions. The unsigned macOS installer has been tested on Apple Silicon. Installation on Windows and operation on an Intel Mac still need testing. See [known limitations](docs/known-limitations.md).
+The universal Mac build includes both architectures. Logic Pro uses the Audio Unit (AU). The macOS installer is unsigned and the build is not notarized. Installation on Windows and operation on an Intel Mac still need testing. See [known limitations](docs/known-limitations.md).
 
 ### Downloads
 
-Open the [U-110 Emulator 0.0.37 pre-release](https://github.com/rjburrows/U110-Emulator/releases/tag/v0.0.37) and expand **Assets**. Choose the universal `.pkg` for macOS or the x64 `-Setup.exe` for Windows. For manual installation, choose the ZIP for your platform. The automatic source archives contain code only.
+Open the [U-110 Emulator 0.0.38 pre-release](https://github.com/rjburrows/U110-Emulator/releases/tag/v0.0.38) and expand **Assets**. Choose the universal `.pkg` for macOS or the x64 `-Setup.exe` for Windows. For manual installation, choose the ZIP for your platform. The automatic source archives contain code only.
 
 Check the matching SHA-256 file before installing. Both installers are unsigned and the Mac build is not notarized. Back up projects and saved defaults before updating. [Installation, updates and removal](docs/installation.md) · [Preview notes](docs/preview-notes.md)
 

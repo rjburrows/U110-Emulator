@@ -14,6 +14,19 @@ void requireDefault(bool ok, const juce::String& detail) {
     if (!ok)
         throw std::runtime_error(detail.toStdString());
 }
+// The first successful audio callback publishes the firmware to SysEx.
+// Only retry an explicitly deferred callback, never a failed transfer.
+void startAudio(U110Processor& processor, juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
+    processor.prepareToPlay(48000, 512);
+    for (unsigned attempt = 0; attempt < 4; ++attempt) {
+        const auto before = processor.diagnostics.deferredBlocks.load();
+        processor.processBlock(audio, midi);
+        if (processor.diagnostics.deferredBlocks.load() == before)
+            return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    throw std::runtime_error("All four startup callbacks deferred");
+}
 struct Sandbox {
     juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory)
                           .getNonexistentChildFile("u110-startup", "", false);
@@ -172,8 +185,7 @@ void testUserDefaults(const char* directory, const juce::File& previews) {
     expect(*au, .42f, "P-02:");
     requireDefault(status(*au).endsWith(" | Loaded User Default"), "User default status");
     inspectConfig(*au, true, true);
-    au->prepareToPlay(48000, 512);
-    au->processBlock(audio, midi);
+    startAudio(*au, audio, midi);
     au->masterGain.store(.35f);
     change(*au, Action::save, true);
     for (auto action : {Action::save, Action::clear, Action::restore}) {
@@ -182,8 +194,7 @@ void testUserDefaults(const char* directory, const juce::File& previews) {
     }
     auto vst = create(box, Host::wrapperType_VST3);
     expect(*vst, .35f, "P-02:");
-    vst->prepareToPlay(48000, 512);
-    vst->processBlock(audio, midi);
+    startAudio(*vst, audio, midi);
     vst->masterGain.store(.55f);
     change(*vst, Action::save, true);
     auto standalone = create(box, Host::wrapperType_Standalone);
@@ -280,8 +291,7 @@ void testUserDefaults(const char* directory, const juce::File& previews) {
     requireDefault(cards->session.cardSlots() == withCards.cards &&
                        status(*cards).contains("PCM slot 4 unavailable"),
                    "Unavailable cards preserve external references");
-    cards->prepareToPlay(48000, 512);
-    cards->processBlock(audio, midi);
+    startAudio(*cards, audio, midi);
     u110::Bytes frames;
     for (int i = 0; i < 4096; ++i)
         frames.insert(frames.end(), {0xf0, 0xf7});
@@ -291,9 +301,8 @@ void testUserDefaults(const char* directory, const juce::File& previews) {
     cards->nativeSysex.resetInput();
     // Exercise the final-packet window before and after RAM publication.
     auto single = create(box, Host::wrapperType_AudioUnit);
-    waitBoot(*single);
-    single->prepareToPlay(48000, 512);
-    single->processBlock(audio, midi);
+    requireDefault(waitBoot(*single).loaded, "Complete frame fixture booted");
+    startAudio(*single, audio, midi);
     requireDefault(single->nativeSysex.replayFile({0xf0, 0x7d, 0xf7}), "Queue one complete frame");
     for (int i = 0; i < 500 && !single->nativeSysex.filePacketsDelivered(); ++i) {
         single->processBlock(audio, midi);

@@ -606,7 +606,8 @@ void runNativePortTests(const char* directory,const char* factoryDump){
         std::cout<<"Resume process heap delta: "<<int64_t(heapAfter.blocks_in_use)-int64_t(heapBefore.blocks_in_use)
                  <<" live allocations, "<<int64_t(heapAfter.size_in_use)-int64_t(heapBefore.size_in_use)<<" bytes\n";
 #endif
-        check(emptyDestination.getNumEvents()==128 && !processor.hostSysExDrops.load(),
+        check(emptyDestination.getNumEvents()==128 && !processor.diagnostics.hostSysExDrops.load() &&
+              !processor.diagnostics.bufferGrowths.load(),
               "First callback transfers the full bank to an empty destination");
         u110::Bytes resumedBank;
         for(const auto event:emptyDestination)

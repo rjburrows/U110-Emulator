@@ -1,22 +1,24 @@
-# U-110 Emulator 0.0.37
+# U-110 Emulator 0.0.38
 
 **Experimental test build** for personal exploration and demonstration. Back up important banks and test existing projects on copies.
 
 ## What changed
 
-Since the 0.0.31 card preview, the emulator has gained shared startup defaults, better session recall and more reliable panel interaction in hosted windows. The latest 0.0.37 revision reduces work during playback, improves handover when a DAW resumes processing and provides more detail about playback and SysEx errors.
+This preview reduces CPU work during firmware playback. Ordinary memory reads bypass unrelated device checks. The processor checks active timer deadlines before rescheduling peripherals. The firmware clock and audio rate are unchanged.
 
-**Tools** now shows the firmware instruction address and available fault details when playback stops. **Copy diagnostics** helps capture the information before restarting.
+When a DAW resumes processing, the emulator preserves the timing of queued MIDI events where possible and discards events from a previous firmware session. A paused SysEx bank can be handed back to the host in one buffer. If a transfer overflows, stop the sender, choose **Reset input** and resend the complete transfer. **Tools** shows the new counters.
+
+The macOS standalone app has a native title bar, updated Dock icon and an **Options** menu in the menu bar.
 
 ## Platforms and testing
 
 | Platform | Formats | Validation |
 | --- | --- | --- |
-| macOS 11 or later, Apple Silicon | Standalone, AU, VST3 | Universal build, local installation and same-version reinstall tested. Logic Pro recognized stereo and multi-output AU layouts. |
+| macOS 11 or later, Apple Silicon | Standalone, AU, VST3 | Universal bundles and direct plug-in loading tested. Logic Pro stereo and multi-output discovery was checked on 0.0.37. |
 | macOS, Intel | Standalone, AU, VST3 | Intel code included in each universal bundle. Native Intel execution remains untested. |
 | Windows x64 | Standalone, VST3 | Automated builds, tests and installer packaging passed. Installation and DAW use still need testing on Windows. |
 
-The macOS package is unsigned and the apps use local signatures without notarization. The Windows installer has no Authenticode signature. See [test results and scope](release-readiness.md).
+The macOS package is unsigned and the apps use local signatures without notarization. The Windows installer has no Authenticode signature. See [previous host checks](release-readiness.md) and [processor benchmarks](processor-performance.md).
 
 ## Getting started or updating
 

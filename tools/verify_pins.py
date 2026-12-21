@@ -37,7 +37,14 @@ if len(sys.argv)>1:
     header=original_header.replace('std::function<void(u16 addr, u8 data)> busWrite8;', 'std::function<void(u16 addr, u8 data)> busWrite8;\n\t// Optional complete external word transaction; unset retains byte callbacks.\n\tstd::function<void(u16 addr, u16 data)> busWrite16;')
     assert hashlib.sha256(wide.encode()).hexdigest()==word['compiled_derivative_sha256']
     assert hashlib.sha256(header.encode()).hexdigest()==word['header_derivative_sha256']
-    assert hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest()==word['compiled_derivative_sha256'], 'Compiled word bus derivative differs'
+    quiet = json.loads((root/'references/mcs96-quiet-step.json').read_text(encoding='utf-8'))
+    assert quiet['base_sha256'] == word['compiled_derivative_sha256']
+    compiled = Path(sys.argv[1]).read_bytes()
+    assert hashlib.sha256(compiled).hexdigest() == quiet['compiled_derivative_sha256']
+    import difflib
+    quiet_diff = difflib.unified_diff(wide.splitlines(True), compiled.decode().splitlines(True),
+                                      fromfile='a/mcs96_cpu.cpp', tofile='b/mcs96_cpu.cpp')
+    assert (root/quiet['patch']).read_text(encoding='utf-8') == ''.join(quiet_diff)
     if len(sys.argv) > 3:
         assert Path(sys.argv[3]).read_bytes() == header.encode(), 'Compiled CPU header differs'
     import difflib

@@ -804,3 +804,11 @@ void NativeSysexPorts::inputRejected() noexcept {
     impl->inputFault.store(Impl::PortFault::FirmwareRejected, std::memory_order_release);
     impl->wake.signal();
 }
+
+std::uint64_t NativeSysexPorts::inputEpoch() const noexcept {
+    return impl->inputEpoch.load(std::memory_order_acquire);
+}
+void NativeSysexPorts::hostOverflow() noexcept {
+    impl->inputFault.store(Impl::PortFault::Overflow, std::memory_order_release);
+    impl->wake.signal();
+}

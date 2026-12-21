@@ -1,0 +1,23 @@
+--- a/mcs96_cpu.cpp
++++ b/mcs96_cpu.cpp
+@@ -5,7 +5,7 @@
+ //  - D-20 adds Timer 1 overflow IRQ/status and reset-relative phase (see NOTICE.md).
+ //  - logerror()/machine().side_effects_disabled() diagnostics are dropped - they were
+ //    MAME-only tracing, no behavioural effect.
+-#include "mcs96_cpu.h"
++#include "mcs96_quiet_step.h"
+ #include <algorithm>
+ 
+ // --- arithmetic/flag helpers (mcs96.cpp, byte-for-byte) --------------------------------
+@@ -496,7 +496,10 @@
+ int Mcs96Cpu::run(int cycles) {
+ 	icount = cycles;
+ 	const u64 startTotal = total_cycles_;
+-	internal_update(total_cycles_);
++	if (cycles == 1 && u110::peripheralsQuiet(*this))
++		bcount = 0;
++	else
++		internal_update(total_cycles_);
+ 	while (icount > 0) {
+ 		while (icount > int(bcount)) {
+ 			int picount = inst_state >= 0x200 ? -1 : icount;

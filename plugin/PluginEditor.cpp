@@ -177,8 +177,12 @@ U110Editor::~U110Editor() {
     chooser.reset();
 }
 void U110Editor::visibilityChanged() {
-    if (!isShowing())
+    if (!isShowing()) {
         panel.cancelGestures();
+    } else {
+        wasShown = true;
+        timerCallback();
+    }
 }
 void U110Editor::parentHierarchyChanged() {
     if (!getPeer())
@@ -363,11 +367,18 @@ void U110Editor::selectPorts() {
         out >= 0 && out < outputs.size() ? outputs[out].identifier : juce::String{});
 }
 void U110Editor::timerCallback() {
-    const int period = isShowing() ? 1000 / 30 : 200;
+    const bool visible = isShowing();
+    wasShown |= visible;
+    const int period = visible ? 1000 / 30 : 200;
     if (getTimerInterval() != period)
         startTimer(period);
     const auto fault = loaderProcessor.session.audioFault();
     const auto revision = loaderProcessor.session.editorRevision();
+    // Detached, never-shown editors also serve offline previews. Once hosted,
+    // skip polling panel, ports, and meters while hidden. Re-show refreshes immediately.
+    if (wasShown && !visible && revision == statusRevision && fault == lastFault &&
+        !cardOperation && !choosing && !receivingFile)
+        return;
     if (revision != statusRevision || fault != lastFault) {
         current = loaderProcessor.session.editorStatus(true);
         statusRevision = revision;
@@ -527,11 +538,16 @@ void U110Editor::updateSysEx(int fault) {
 void U110Editor::updateTools(int fault) {
     const auto ports = loaderProcessor.nativeSysex.view();
     const bool dry = loaderProcessor.dryOutputsAvailable.load();
-    const auto audioDrops = loaderProcessor.hostSysExDrops.load(std::memory_order_relaxed);
+    const auto audioDrops = loaderProcessor.diagnostics.hostSysExDrops.load(std::memory_order_relaxed);
     const auto layout = loaderProcessor.auxiliaryLayout.load();
-    const auto deferred = loaderProcessor.deferredBlocks.load();
-    const auto overflows = loaderProcessor.deferredOverflows.load();
-    const std::array<std::uint64_t, 12> values{current.loaded,
+    const auto deferred = loaderProcessor.diagnostics.deferredBlocks.load();
+    const auto overflows = loaderProcessor.diagnostics.deferredOverflows.load();
+    const auto& stats = loaderProcessor.diagnostics;
+    const auto sysexOverflows = stats.sysexOverflows.load();
+    const auto stale = stats.staleBatches.load();
+    const auto waits = stats.storageWaits.load();
+    const auto growths = stats.bufferGrowths.load();
+    const std::array<std::uint64_t, 16> values{current.loaded, sysexOverflows, stale, waits, growths,
                                                std::uint64_t(fault),
                                                dry,
                                                ports.received,
@@ -583,7 +599,9 @@ void U110Editor::updateTools(int fault) {
             (current.loaded ? "ROMs loaded" : "ROMs not loaded") +
             "\nAudio fault: " + u110::faultDescription(static_cast<u110::AudioFault>(fault)) + detail +
             "\nOutput: " + outputSummary + "\nDry buses: " + routing +
-            "\nDeferred blocks: " + juce::String(deferred) + " | Overflows: " + juce::String(overflows) +
+            "\nDeferred blocks: " + juce::String(deferred) + " | Stale batches: " + juce::String(stale) +
+            "\nOverflows: " + juce::String(overflows) + " (SysEx: " + juce::String(sysexOverflows) +
+            ") | Buffer waits/growth: " + juce::String(waits) + "/" + juce::String(growths) +
             "\nDirect SysEx packets received: " + juce::String(juce::int64(ports.received)) +
             "\nFirmware SysEx packets sent: " + juce::String(juce::int64(ports.sent)) +
             "\nHost SysEx frames dropped: " + juce::String(audioDrops) + cardInfo,

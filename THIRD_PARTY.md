@@ -26,6 +26,9 @@ callback and corresponding generated header. It lets the native board preserve
 the LED latch's low data lane while historical callers retain byte decomposition.
 See `references/mcs96-word-bus.json`, `patches/mcs96-word-bus.patch` and
 `docs/part-editing-and-allocation.md`. All seven original imports remain pinned.
+For single-tick requests with no peripheral work due, the generated CPU checks
+active deadlines in `src/mcs96_quiet_step.h` and skips redundant rescheduling.
+See `references/mcs96-quiet-step.json` and `patches/mcs96-quiet-step.patch`.
 The generated multiply correction follows MAME's
 unsigned multiply operation and retains the existing AGPL/BSD notices.
 

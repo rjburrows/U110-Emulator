@@ -1,3 +1,4 @@
+#include "output_gain.h"
 #include "native_engine.h"
 #include <algorithm>
 #include <cmath>
@@ -259,9 +260,6 @@ void NativeEngine::render(float* left, float* right, std::size_t n, double rate,
     }
     gain = std::isfinite(gain) ? std::clamp(gain, 0.f, 1.f) : 0.f;
     const auto smoothing = float(std::min(1., 1. / (rate * 0.005)));
-    for (std::size_t i = 0; i < n; ++i) {
-        gainNow += (gain - gainNow) * smoothing;
-        left[i] = right[i] = std::tanh(left[i] * gainNow);
-    }
+    applyMixGain(left, right, n, gainNow, gain, smoothing);
 }
 } // namespace u110

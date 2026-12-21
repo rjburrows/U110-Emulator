@@ -1,0 +1,20 @@
+# Apply the single-step scheduler shortcut after the pinned word-bus derivative.
+set(quiet_record "${CMAKE_CURRENT_SOURCE_DIR}/references/mcs96-quiet-step.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${quiet_record}")
+file(READ "${quiet_record}" quiet_pin)
+string(JSON quiet_base GET "${quiet_pin}" base_sha256)
+string(JSON quiet_expected GET "${quiet_pin}" compiled_derivative_sha256)
+file(SHA256 "${adc_generated}" quiet_actual)
+if(NOT quiet_actual STREQUAL quiet_base)
+  message(FATAL_ERROR "Quiet step requires the pinned word-bus CPU derivative")
+endif()
+file(READ "${adc_generated}" quiet_source)
+string(REPLACE "#include \"mcs96_cpu.h\"" "#include \"mcs96_quiet_step.h\"" quiet_source "${quiet_source}")
+string(REPLACE "internal_update(total_cycles_);\n\twhile (icount > 0)"
+  "if (cycles == 1 && u110::peripheralsQuiet(*this))\n\t\tbcount = 0;\n\telse\n\t\tinternal_update(total_cycles_);\n\twhile (icount > 0)"
+  quiet_source "${quiet_source}")
+file(CONFIGURE OUTPUT "${adc_generated}" CONTENT "${quiet_source}" @ONLY NEWLINE_STYLE LF)
+file(SHA256 "${adc_generated}" quiet_actual)
+if(NOT quiet_actual STREQUAL quiet_expected)
+  message(FATAL_ERROR "Unexpected single-step CPU derivative")
+endif()

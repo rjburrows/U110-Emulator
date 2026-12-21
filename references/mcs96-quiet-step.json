@@ -1,0 +1,7 @@
+{
+  "base_sha256": "07d681d28b7199e2bf5a8d912c1d506cfb2865bd08c9b0fb8217cf76b5729300",
+  "compiled_derivative_sha256": "8f932aafb4d03b4bffd2dbbc0e129f7b85e2dfe8cfcb5ac63c8e2bdffea9c552",
+  "patch": "patches/mcs96-quiet-step.patch",
+  "imports_modified": false,
+  "change": "Skip peripheral rescheduling only on quiet single-tick requests. See src/mcs96_quiet_step.h."
+}

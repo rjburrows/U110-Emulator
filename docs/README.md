@@ -30,6 +30,7 @@ New to the emulator? Start with [installation and ROM requirements](installation
 ## Development
 
 - [Building and testing](../README.md#build-and-test) · [Installer packaging](packaging.md)
+- [Processor benchmarks, thread ownership and recovery](processor-performance.md)
 - [Validation results](release-readiness.md) · [Development plan](development-plan.md)
 - [Processor and sound engine sources](upstream.md) · [Firmware boot probe](boot-probe.md)
 - [macOS hosted mouse input](hosted-mouse.md) · [Service tests](service-test-investigation.md)

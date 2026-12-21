@@ -47,7 +47,7 @@ class U110Editor final : public juce::AudioProcessorEditor, private juce::Timer 
     std::uint64_t cardOperation = 0;
     double cardCheckUntil = 0, cardErrorUntil = 0;
     std::array<std::uint64_t, 4> lastPortCounts{};
-    std::array<std::uint64_t, 12> lastToolValues{};
+    std::array<std::uint64_t, 16> lastToolValues{};
     struct ConfigRevision {
         std::uint64_t revision = 0;
         bool choosing = false, receiving = false;
@@ -59,6 +59,7 @@ class U110Editor final : public juce::AudioProcessorEditor, private juce::Timer 
     };
     ConfigRevision lastConfig;
     std::uint64_t statusRevision = 0;
+    bool wasShown = false;
     int lastFault = -1;
     std::uint64_t readyRevision = UINT64_MAX;
     juce::Label romHeading, powerHeading, portHeading, toolsHeading, paths, powerHelp, sysexHelp, portStatus,

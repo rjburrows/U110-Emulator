@@ -1,3 +1,4 @@
+#include "processor_benchmark.h"
 #include "fixture_path.h"
 #include "PluginProcessor.h"
 #include "FrontPanel.h"
@@ -102,6 +103,8 @@ LoaderSession::WorkerHooks syntheticRomHooks() {
     },{},{},{}};
 }
 
+#include "transport_checks.h"
+
 void startupRace() {
     for(bool malformed:{false,true}) {
         WorkerGate gate;
@@ -155,7 +158,7 @@ void handoverAndRecovery() {
     processor.processBlock(block,midi);
     release.set_value();
     worker.get();
-    check(processor.deferredBlocks==1 && midi.isEmpty() && block.getMagnitude(0,512)==0,
+    check(processor.diagnostics.deferredBlocks==1 && midi.isEmpty() && block.getMagnitude(0,512)==0,
           "Busy renderer returns silence without waiting or echoing MIDI");
     processor.processBlock(block,midi);
     LoaderSession::MemoryState live;
@@ -639,9 +642,9 @@ void pcmCardConfiguration(const char* directory,const char* card08,const char* c
 // Count rendered blocks only. Deferred MIDI must play without resending.
 void renderAfterPanic(U110Processor& processor, juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     for (int attempt = 0; attempt < 4; ++attempt) {
-        const auto before = processor.deferredBlocks.load();
+        const auto before = processor.diagnostics.deferredBlocks.load();
         processor.processBlock(buffer, midi);
-        if (processor.deferredBlocks.load() == before)
+        if (processor.diagnostics.deferredBlocks.load() == before)
             return;
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -673,7 +676,7 @@ void panicStress(const char* folder) {
             renderAfterPanic(p, audio, midi);
         check(audio.getMagnitude(0, 256) > 0.0001f && !p.session.audioFault(), "Post-Panic sound");
     }
-    std::cout << "PASS: 10 suspended Panic cycles, deferred blocks " << p.deferredBlocks.load() << std::endl;
+    std::cout << "PASS: 10 suspended Panic cycles, deferred blocks " << p.diagnostics.deferredBlocks.load() << std::endl;
 }
 void audible(U110Processor& p,const juce::File& wav={}) {
     p.prepareToPlay(48000,256);
@@ -1046,6 +1049,8 @@ void checkHostedClick();
 int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     try {
+        if (argc == 4 && std::string(argv[1]) == "--endurance") { endurance(argv[2], std::stoi(argv[3])); return 0; }
+        if (argc == 10 && std::string(argv[1]) == "--benchmark") { performance::benchmark(argv); return 0; }
 #if JUCE_MAC
         if(argc==2 && std::string(argv[1])=="--hosted-click") {
             checkHostedClick();
@@ -1074,6 +1079,7 @@ int main(int argc,char** argv) {
             return 0;
         }
         if(argc==2 && std::string(argv[1])=="--synthetic-worker") {
+            transportChecks();
             recoveryAdvice();
             handoverAndRecovery();
             testMidiWorkerRecovery();

@@ -1,3 +1,4 @@
+#include "output_gain.h"
 #include "native_engine.h"
 #include "rom_catalog.h"
 #include <algorithm>
@@ -15,6 +16,20 @@ void* operator new[](std::size_t n){return ::operator new(n);}
 void operator delete(void* p) noexcept {std::free(p);}void operator delete[](void* p) noexcept {std::free(p);}
 void operator delete(void* p,std::size_t) noexcept {std::free(p);}void operator delete[](void* p,std::size_t) noexcept {std::free(p);}
 int main(int argc,char** argv){try {
+    for (double rate : {8000., 44100., 48000., 96000., 384000.}) {
+        float reference = .75f, actual = reference;
+        const float smoothing = float(1. / (rate * .005));
+        for (float target : {.75f, 0.f, 1.f, .37f, .37f}) {
+            std::array<float, 4096> left{}, right{}, expected{};
+            for (std::size_t i = 0; i < left.size(); ++i) {
+                left[i] = i % 3 ? float(int(i % 251) - 125) * .017f : 0.f;
+                reference += (target - reference) * smoothing;
+                expected[i] = std::tanh(left[i] * reference);
+            }
+            u110::applyMixGain(left.data(), right.data(), left.size(), actual, target, smoothing);
+            check(actual == reference && left == expected && right == expected, "Mix matches original gain ramp and saturation");
+        }
+    }
     auto roms=std::make_shared<u110::NativeRoms>();u110::Bytes firmware(65536,0xfd);roms->waves=std::make_shared<const u110::Bytes>(0x400000,0);
     const std::uint8_t program[]={0xb1,9,0x11,0xb1,5,0x0e,0xb1,0x80,0x0e,0xb0,7,0x20,0x27,0xfb};std::copy(std::begin(program),std::end(program),firmware.begin()+0x2080);
     roms->firmware=std::make_shared<const u110::Bytes>(std::move(firmware));

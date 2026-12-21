@@ -1,6 +1,9 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "LoaderSession.h"
+#include "DeferredMidi.h"
+#include "HostMidiStorage.h"
+#include "TransportDiagnostics.h"
 #include "UserDefault.h"
 #include "NativeSysexPorts.h"
 class U110Processor final : public juce::AudioProcessor {
@@ -48,8 +51,7 @@ class U110Processor final : public juce::AudioProcessor {
         idleWake.signal();
     }
     std::atomic<bool> dryOutputsAvailable{false};
-    std::atomic<unsigned> hostSysExDrops{0};
-    std::atomic<unsigned> deferredBlocks{0}, deferredOverflows{0};
+    TransportDiagnostics diagnostics;
     // Low byte counts mono auxiliaries, high byte counts stereo pairs.
     std::atomic<unsigned> auxiliaryLayout{0};
 
@@ -64,12 +66,12 @@ class U110Processor final : public juce::AudioProcessor {
     friend struct ProcessorHandoverTest;
     static std::int64_t millisecondsNow() noexcept;
     void idleLoop();
-    void deferHostInput(const juce::MidiBuffer&) noexcept;
+    void deferHostInput(const juce::MidiBuffer&, int frames) noexcept;
     bool suppressHostSysEx(const juce::uint8*, int) const noexcept;
     void dispatchInput(const juce::uint8*, int);
     // Only the host callback writes this buffer. The idle worker never reads it.
-    std::array<juce::uint8, 8192> deferredMidi;
-    std::size_t deferredBytes = 0;
+    DeferredMidi deferredMidi;
+    std::atomic<std::uint64_t> publishedGeneration{0};
     void startPendingSysEx();
     void advanceAudioTimers(int frames);
     void drainFirmwareMidi(juce::MidiBuffer* hostOutput, int samplePosition);
@@ -85,9 +87,10 @@ class U110Processor final : public juce::AudioProcessor {
     void processorLayoutsChanged() override;
     std::uint64_t sysexGeneration = 0;
     static constexpr unsigned hostFrameCapacity = u110::packetQueueCapacity;
-    juce::MidiBuffer idleHostMidi;
+    HostMidiStorage outputStorage;
+    std::array<NativeSysexPorts::Frame, hostFrameCapacity> pendingOutput;
     std::array<float*, 6> dryBusPointers(juce::AudioBuffer<float>&, std::array<float*, 6>& stereoRight) const;
-    unsigned hostFrameCount = 0;
+    unsigned hostFrameCount = 0, backlogCount = 0;
     std::atomic<std::int64_t> lastHostBlock{0};
     std::atomic<bool> stopIdle{false}, hostWaiting{false};
     std::thread idleWorker;

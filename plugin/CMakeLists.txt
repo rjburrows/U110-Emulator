@@ -15,6 +15,8 @@ if(APPLE)
     target_sources(U110Emulator_Standalone PRIVATE DockIcon.mm)
     set_source_files_properties(DockIcon.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
+include(../cmake/MacStandaloneWindow.cmake)
+use_mac_standalone_window(U110Emulator_Standalone "${u110_juce_build_source}/modules")
 set(U110_PLUGIN_OUTPUT_DIR "" CACHE PATH "Optional clean bundle staging directory (outside synced folders)")
 if(U110_PLUGIN_OUTPUT_DIR)
   set_target_properties(U110Emulator PROPERTIES

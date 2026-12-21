@@ -10,13 +10,11 @@ constexpr int idleTailMs = 1500;
 // Give a quiet host one short settling period. Panel, voice and wire
 // activity still extend the full firmware service window.
 constexpr int quietGraceMs = 100;
-constexpr int idleSliceFrames = 16;
-constexpr unsigned maxTxBytesPerBlock = 4096;
-// JUCE stores a 32-bit sample position and a 16-bit length for each event.
-constexpr std::size_t midiHeaderBytes = sizeof(juce::int32) + sizeof(juce::uint16);
+// Release the renderer every eight frames so returning DAWs compete with shorter slices.
+constexpr int idleSliceFrames = 8;
 } // namespace
 void U110Processor::clearTransport(std::uint64_t generation) {
-    deferredBytes = 0;
+    deferredMidi.clear();
     auxiliaryLayout.store(0);
     audition.store(false);
     resetFirmwareGeneration(0);
@@ -32,8 +30,9 @@ void U110Processor::resetFirmwareGeneration(std::uint64_t generation) {
     sysexRemaining = 0;
     replayTicket = 0;
     transferInProgress = false;
-    hostFrameCount = 0;
-    idleHostMidi.clear();
+    hostFrameCount = backlogCount = 0;
+    outputStorage.reset();
+    publishedGeneration.store(generation, std::memory_order_release);
 }
 void U110Processor::prepareToPlay(double rate, int maxBlockSize) {
     processorLayoutsChanged();
@@ -60,6 +59,7 @@ void U110Processor::idleLoop() {
     juce::MidiBuffer unused;
     std::int64_t serviceUntil = 0, checkedHost = -1;
     while (!stopIdle.load(std::memory_order_relaxed)) {
+        outputStorage.replenish();
         const auto started = Clock::now();
         const auto now = millisecondsNow();
         const auto lastHost = lastHostBlock.load(std::memory_order_acquire);
@@ -77,7 +77,10 @@ void U110Processor::idleLoop() {
         const bool needsQuantum = checkedHost != lastHost || elapsed < threshold + quietGraceMs;
         if (elapsed >= threshold && (now < serviceUntil || needsQuantum)) {
             for (int remaining = 0;;) {
-                if (hostWaiting.load(std::memory_order_acquire))
+                // A host prepare or callback can invalidate this wake before we
+                // reach the lock. Avoid contending with its first live block.
+                if (hostWaiting.load(std::memory_order_acquire) ||
+                    lastHostBlock.load(std::memory_order_acquire) != lastHost)
                     break;
                 const juce::ScopedTryLock lock(nativeLock);
                 if (!lock.isLocked() || hostWaiting.load(std::memory_order_acquire) ||
@@ -150,24 +153,28 @@ bool U110Processor::suppressHostSysEx(const juce::uint8* data, int size) const n
            nativeSysex.directInputSelected();
 }
 
-void U110Processor::deferHostInput(const juce::MidiBuffer& midi) noexcept {
-    ++deferredBlocks;
+void U110Processor::deferHostInput(const juce::MidiBuffer& midi, int frames) noexcept {
+    ++diagnostics.deferredBlocks;
+    const auto generation = publishedGeneration.load(std::memory_order_acquire);
+    if (deferredMidi.discardStale(generation))
+        ++diagnostics.staleBatches;
+    const auto epoch = nativeSysex.inputEpoch();
     for (const auto event : midi) {
         if (event.numBytes <= 0 || suppressHostSysEx(event.data, event.numBytes))
             continue;
-        const auto size = std::size_t(event.numBytes);
-        if (size > u110::maxSysExPacketBytes || deferredBytes + size + 2 > deferredMidi.size()) {
-            // Never replay a partial transfer or leave a lost note-off hanging.
-            ++deferredOverflows;
-            deferredBytes = 0;
-            session.requestPanic();
-            return;
+        const auto status = deferredMidi.append(generation, epoch, event.data, event.numBytes,
+                                                std::clamp(event.samplePosition, 0, frames));
+        if (status == DeferredMidi::Result::accepted)
+            continue;
+        ++diagnostics.deferredOverflows;
+        if (status == DeferredMidi::Result::sysexOverflow) {
+            ++diagnostics.sysexOverflows;
+            nativeSysex.hostOverflow();
         }
-        deferredMidi[deferredBytes++] = juce::uint8(size);
-        deferredMidi[deferredBytes++] = juce::uint8(size >> 8);
-        std::memcpy(deferredMidi.data() + deferredBytes, event.data, size);
-        deferredBytes += size;
+        session.requestPanic();
+        return;
     }
+    deferredMidi.advance(frames);
 }
 
 void U110Processor::dispatchInput(const juce::uint8* bytes, int size) {
@@ -185,7 +192,7 @@ void U110Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuff
     const juce::ScopedTryLock lock(nativeLock);
     hostWaiting.store(false, std::memory_order_release);
     if (!lock.isLocked()) {
-        deferHostInput(midi);
+        deferHostInput(midi, audio.getNumSamples());
         midi.clear();
         audio.clear();
         return;
@@ -261,18 +268,8 @@ void U110Processor::processNativeBlock(juce::AudioBuffer<float>& audio, juce::Mi
             if (dry[i])
                 layout += stereoRight[i] ? 256u : 1u;
         auxiliaryLayout.store(layout, std::memory_order_relaxed);
-        for (std::size_t pos = 0; pos < deferredBytes;) {
-            const int size = deferredMidi[pos] + 256 * deferredMidi[pos + 1];
-            pos += 2;
-            if (suppressHostSysEx(deferredMidi.data() + pos, size)) {
-                pos += std::size_t(size);
-                continue;
-            }
-            midiActivity.observe(deferredMidi.data() + pos, std::size_t(size));
-            dispatchInput(deferredMidi.data() + pos, size);
-            pos += std::size_t(size);
-        }
-        deferredBytes = 0;
+        if (deferredMidi.discardStale(generation))
+            ++diagnostics.staleBatches;
     }
     bool allDryValid = hasDryOutputs && audio.getNumSamples() > 0;
     const float gain = masterGain.load(std::memory_order_relaxed);
@@ -297,14 +294,24 @@ void U110Processor::processNativeBlock(juce::AudioBuffer<float>& audio, juce::Mi
             advanceAudioTimers(count);
         }
     };
-    for (const auto item : midi) {
-        if (suppressHostSysEx(item.data, item.numBytes))
-            continue;
-        midiActivity.observe(item.data, std::size_t(item.numBytes));
-        const int position = juce::jlimit(rendered, audio.getNumSamples(), item.samplePosition);
-        renderTo(position);
-        dispatchInput(item.data, item.numBytes);
+    const auto dispatchAt = [&](const juce::uint8* data, int size, int offset) {
+        if (suppressHostSysEx(data, size))
+            return;
+        midiActivity.observe(data, std::size_t(size));
+        renderTo(juce::jlimit(rendered, audio.getNumSamples(), offset));
+        dispatchInput(data, size);
+    };
+    if (hostCallback && !deferredMidi.empty()) {
+        int limit = std::max(0, audio.getNumSamples() - 1);
+        for (const auto event : midi)
+            if (!suppressHostSysEx(event.data, event.numBytes)) {
+                limit = std::clamp(event.samplePosition, 0, limit);
+                break;
+            }
+        deferredMidi.replay(nativeSysex.inputEpoch(), limit, dispatchAt);
     }
+    for (const auto item : midi)
+        dispatchAt(item.data, item.numBytes, item.samplePosition);
     renderTo(audio.getNumSamples());
     midi.clear();
     if (hostCallback) {
@@ -353,41 +360,58 @@ void U110Processor::advanceAudioTimers(int frames) {
         midiActivity.flashGlobal();
 }
 void U110Processor::drainFirmwareMidi(juce::MidiBuffer* hostOutput, int samplePosition) {
-    // Pause and resume share one assembler. Older idle frames go out first.
-    const auto emit = [&](const NativeSysexPorts::Frame& frame) {
-        if (!hostOutput->addEvent(frame.bytes.data(), int(frame.size), std::max(0, samplePosition)))
-            hostSysExDrops.fetch_add(1, std::memory_order_relaxed);
+    // An idle bank is already in JUCE format. Hand it over with one swap.
+    // If both live buffers are being recycled, retain frames in the fixed
+    // overflow queue until a slot returns. Direct output and capture continue.
+    const auto emit = [&](juce::MidiBuffer& output, const NativeSysexPorts::Frame& frame, int offset) {
+        const auto* before = output.data.getRawDataPointer();
+        if (!output.addEvent(frame.bytes.data(), int(frame.size), offset))
+            ++diagnostics.hostSysExDrops;
+        if (before != output.data.getRawDataPointer())
+            ++diagnostics.bufferGrowths;
     };
-    if (hostOutput && hostFrameCount) {
-        idleHostMidi.swapWith(*hostOutput);
-        hostFrameCount = 0;
-        idleHostMidi.clear();
-    }
+    juce::MidiBuffer* destination = nullptr;
+    bool attempted = false;
+    const auto prepare = [&] {
+        if (attempted)
+            return;
+        attempted = true;
+        if (hostOutput) {
+            if (outputStorage.acquire(*hostOutput))
+                destination = hostOutput;
+            else
+                ++diagnostics.storageWaits;
+            idleWake.signal();
+        } else {
+            destination = outputStorage.stage();
+        }
+        if (!destination)
+            return;
+        for (unsigned i = 0; i < backlogCount; ++i)
+            emit(*destination, pendingOutput[i], 0);
+        backlogCount = 0;
+        if (hostOutput)
+            hostFrameCount = 0;
+    };
+    if ((hostOutput && hostFrameCount) || backlogCount)
+        prepare();
     transferInProgress = false;
     std::uint8_t byte = 0;
-    for (unsigned i = 0; i < maxTxBytesPerBlock && session.takeMidiOut(byte); ++i) {
+    for (unsigned i = 0; i < HostMidiStorage::drainLimit && session.takeMidiOut(byte); ++i) {
         transferInProgress = true;
         if (const auto* frame = nativeSysex.outputByte(byte, sysexGeneration)) {
-            if (hostOutput)
-                emit(*frame);
-            // A factory bank fits. If the host remains paused beyond capacity,
-            // retain the oldest frames; direct MIDI and capture continue.
-            else if (hostFrameCount < hostFrameCapacity) {
-                // Allocate on the idle worker. Leave room for the 4096-byte
-                // drain (plus JUCE event headers) on the first resumed callback.
-                if (!hostFrameCount) {
-                    const auto maxEvent = frame->bytes.size() + midiHeaderBytes;
-                    // Shortest possible frame is F0 F7. Allow one additional
-                    // full frame that started before the current drain.
-                    const auto liveBytes = maxTxBytesPerBlock * (1 + midiHeaderBytes / 2) + maxEvent;
-                    idleHostMidi.ensureSize(hostFrameCapacity * maxEvent + liveBytes);
-                }
-                if (idleHostMidi.addEvent(frame->bytes.data(), int(frame->size), 0))
-                    ++hostFrameCount;
+            prepare();
+            if (hostOutput && destination) {
+                emit(*destination, *frame, std::max(0, samplePosition));
+            } else if (hostFrameCount < hostFrameCapacity) {
+                if (destination)
+                    emit(*destination, *frame, 0);
                 else
-                    hostSysExDrops.fetch_add(1, std::memory_order_relaxed);
-            } else
-                hostSysExDrops.fetch_add(1, std::memory_order_relaxed);
+                    pendingOutput[backlogCount++] = *frame;
+                ++hostFrameCount;
+            } else {
+                ++diagnostics.hostSysExDrops;
+            }
         }
     }
 }

@@ -278,6 +278,10 @@ struct Machine::Impl {
     }
     if (result.modelAnalog) result.analog=AnalogInputs(opt.batteryMv);
     cpu.busRead8=[&](std::uint16_t a)->std::uint8_t {
+        // All device reads are below 0x2000. Keep bank switching and SRAM
+        // selection in peek() for instruction fetches and normal data reads.
+        if (a >= 0x2000)
+            return peek(a);
         if (result.modelLcd && a==0x1100) {
             if (!result.lcd.configured) stop("unmodeled_device","read","lcd_unconfigured",a);
             const auto v=result.lcd.gateStatus(cpu.totalCycles());

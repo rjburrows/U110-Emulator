@@ -5,7 +5,7 @@ Open **U-110 Emulator** outside your DAW. If you are using AU or VST3, choose yo
 ## Connect a keyboard and speakers
 
 1. Open **Config → ROM folder** and choose the [required files](installation.md#rom-selection). Wait for **U110 Ready**.
-2. In the window’s **Options → Audio/MIDI Settings**, choose the audio output device connected to your speakers or headphones. Enable the main stereo pair. Start at low volume.
+2. Open **Options → Audio/MIDI Settings** from the macOS menu bar or the Windows app window. Choose the audio output device connected to your speakers or headphones. Enable the main stereo pair. Start at low volume.
 3. Press **Audition**. If you hear the instrument, the audio path works.
 4. Open **Audio/MIDI Settings** again and enable your keyboard under MIDI inputs. Play on channel 1 with the initialized piano, or match an active part’s receive channel. The **SysEx** port selectors are for sound data.
 5. If a device disappears, reconnect it, reopen settings and select it again. Check [troubleshooting](troubleshooting.md) before resetting the instrument.

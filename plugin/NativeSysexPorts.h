@@ -55,6 +55,8 @@ class NativeSysexPorts {
     };
     // Audio owner only. Returned frame remains valid until the next byte.
     const Frame* outputByte(std::uint8_t, std::uint64_t) noexcept;
+    std::uint64_t inputEpoch() const noexcept;
+    void hostOverflow() noexcept;
     void inputRejected() noexcept;
 
   private:
