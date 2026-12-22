@@ -1,6 +1,7 @@
 name: Build installers
 on:
-  workflow_dispatch:
+  push:
+    branches: [publish-u110-0.0.39]
 
 permissions:
   contents: read
@@ -15,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: 2c8ae612c549799da68eefdc311c30cb141d05bb
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -133,3 +135,45 @@ jobs:
           path: installers/*
           if-no-files-found: error
           retention-days: 14
+  publish:
+    if: github.run_attempt == 1
+    needs: collect
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: U110Emulator-installers
+          path: installers
+      - name: Publish verified 0.0.39 preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: rjburrows/U110-Emulator
+        run: |
+          set -euo pipefail
+          cd installers
+          test "$(ls -1 | wc -l)" -eq 6
+          test "$(ls -1 *0.0.39* | wc -l)" -eq 6
+          sha256sum -c *-SHA256SUMS.txt
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = 2c8ae612c549799da68eefdc311c30cb141d05bb
+          cat > ../notes.md <<'EOF'
+          An independent, firmware-driven Roland U-110 emulator for macOS and Windows. Supply your own authorized ROM dumps. No firmware, wave ROMs, PCM cards or banks are included.
+
+          ### What's changed
+
+          - Recover missing ROMs and PCM cards with Config → Locate Missing Files. Failed restores preserve saved project and standalone resume data.
+          - Check which stored patches depend on unavailable cards with Tools → Check Patch Cards.
+          - Access all four PCM slots while Config opens during startup. Insert and Remove become available after loading.
+          - Adjust LCD contrast in Config. Copied diagnostics omit local paths and port names.
+          - Expanded compatibility, audio, plug-in and installer tests.
+
+          ### Downloads
+
+          Choose the universal .pkg for macOS 11 or later (Standalone, AU and VST3) or x64 Setup.exe for Windows (Standalone and VST3). For manual installation use the platform ZIP. Verify the matching SHA-256 checksums.
+
+          Close your DAW and back up banks and projects before updating. Both installers are unsigned and the Mac build is not notarized. In Config, select the folder containing firmware 2.00 or 2.03 and the four internal wave ROMs.
+
+          [Preview notes](https://github.com/rjburrows/U110-Emulator/blob/v0.0.39/docs/preview-notes.md) · [Installation](https://github.com/rjburrows/U110-Emulator/blob/v0.0.39/docs/installation.md)
+          EOF
+          gh release create v0.0.39 --target 2c8ae612c549799da68eefdc311c30cb141d05bb --prerelease --title 'U-110 Emulator 0.0.39 — Experimental test build' --notes-file ../notes.md ./*
