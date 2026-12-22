@@ -113,6 +113,6 @@ Historical inert-control limitations above describe earlier builds. See
 
 ## LCD contrast and build information
 
-The development build adds **Config → LCD contrast**. Choose 50% to 100% in five-point steps. The original display uses 90%. The preference is saved beside the ROM location settings and applies to newly opened windows. It leaves firmware settings, patches and DAW state unchanged.
+Version 0.0.39 adds **Config → LCD contrast**. Choose 50% to 100% in five-point steps. The original display uses 90%. The preference is saved beside the ROM location settings and applies to newly opened windows. It leaves firmware settings, patches and DAW state unchanged.
 
 Open **Tools → About** for the application version, build identifier, selected firmware and links to GitHub and licensing information. A local build can show a commit with a dirty suffix when there are uncommitted changes. A source archive without Git metadata shows “source”.

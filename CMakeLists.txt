@@ -3,7 +3,7 @@ option(U110_STATIC_MSVC_RUNTIME "Link MSVC runtime statically for distribution" 
 if(U110_STATIC_MSVC_RUNTIME)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
-project(RolandU110 VERSION 0.0.38 LANGUAGES C CXX)
+project(RolandU110 VERSION 0.0.39 LANGUAGES C CXX)
 if(MSVC)
   add_compile_options(/utf-8 /bigobj)
   add_compile_definitions(NOMINMAX _CRT_SECURE_NO_WARNINGS)

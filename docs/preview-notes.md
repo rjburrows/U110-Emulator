@@ -1,18 +1,14 @@
-# U-110 Emulator 0.0.38
+# U-110 Emulator 0.0.39
 
 **Experimental test build** for personal exploration and demonstration. Back up important banks and test existing projects on copies.
 
-## In development
+## What changed in 0.0.39
 
-The [unreleased changes](release-history.md#unreleased) include recovery of missing media, LCD contrast and more private diagnostics. The published downloads below remain at 0.0.38.
+If a project cannot find its ROMs or cards, use **Config → Locate Missing Files**. Failed restores preserve saved project and standalone resume data. **Tools → Check Patch Cards** lists stored patches that depend on unavailable libraries.
 
-## What changed in 0.0.38
+All four PCM slots stay accessible when you open Config during startup. Wait for the ROMs to finish loading before inserting or removing a card. Config also includes an LCD contrast setting.
 
-This preview reduces CPU work during firmware playback. Ordinary memory reads bypass unrelated device checks. The processor checks active timer deadlines before rescheduling peripherals. The firmware clock and audio rate are unchanged.
-
-When a DAW resumes processing, the emulator preserves the timing of queued MIDI events where possible and discards events from a previous firmware session. A paused SysEx bank can be handed back to the host in one buffer. If a transfer overflows, stop the sender, choose **Reset input** and resend the complete transfer. **Tools** shows the new counters.
-
-The macOS standalone app has a native title bar, updated Dock icon and an **Options** menu in the menu bar.
+**Tools → About** shows build and licence information. Copied diagnostics omit local paths, port names and free-form status messages. See the [compatibility checks](state-compatibility.md) and [release history](release-history.md).
 
 ## Platforms and testing
 

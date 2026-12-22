@@ -42,6 +42,6 @@ Set `U110_TEST_ROM_DIR` and `U110_TEST_CARD_DIR` when configuring CMake with tes
 
 ## Checking a bank
 
-In the development build, load the bank and open **Tools → Check Patch Cards**. Expand an unavailable Tone Media number to see the stored patches that reference it. The report reads the six parts of each of the 64 stored patches. It includes muted parts. Unsaved temporary edits and whether a particular note will sound are outside this check. Media 01 can refer to either of the two libraries sharing that firmware number.
+Load the bank and open **Tools → Check Patch Cards**. Expand an unavailable Tone Media number to see the stored patches that reference it. The report reads the six parts of each of the 64 stored patches. It includes muted parts. Unsaved temporary edits and whether a particular note will sound are outside this check. Media 01 can refer to either of the two libraries sharing that firmware number.
 
 If a referenced image moved, open **Config → Locate Missing Files**. Recover the ROM folder first if necessary, then choose a missing slot and select the original image. The loader checks the saved identity and SHA-256 after normalising the card layout. A different image leaves the original reference in place. Repeat for each missing slot. To deliberately change libraries, use **Insert PCM card** instead. A patch can refer to a library that was never inserted. In that case insert it in a free slot.

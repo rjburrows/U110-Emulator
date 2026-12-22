@@ -2,10 +2,11 @@
 
 These notes describe the scope at each checkpoint. For current behavior, see the [project README](../README.md).
 
-### Unreleased
+### 0.0.39
 
 - Protected saved projects and Standalone resume after failed restores. [Compatibility checks](state-compatibility.md) cover schemas 1–7 and both previous public writers.
 - Added **Locate Missing Files**, a report of [stored patches that need PCM cards](pcm-cards.md#checking-a-bank), and a shared LCD contrast preference.
+- Config keeps all four PCM slots accessible while the ROMs load. Insert and Remove become available when loading finishes.
 - **Tools** now includes build and licence information. The clipboard report omits local paths and free-form error text.
 - Added CPU and audio comparisons, memory and multi-instance tests, malformed input cases and installer checks. See [local results and outstanding checks](release-readiness.md).
 

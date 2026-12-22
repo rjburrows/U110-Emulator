@@ -1,15 +1,15 @@
 # U-110 Emulator validation
 
-## Unreleased development build
+## 0.0.39 preview
 
-This local build retains version 0.0.38. The [published downloads](https://github.com/rjburrows/U110-Emulator/releases/tag/v0.0.38) do not contain the changes listed here.
+The [candidate workflow](https://github.com/rjburrows/U110-Emulator/actions/runs/51198766904) tested these changes before the version update.
 
 - All 43 configured macOS tests passed on Apple Silicon, including private ROM tests. The universal builds contain arm64 and x86_64 code. Native Intel playback remains untested.
 - The two historical writers produced identical synthetic fixtures. Migration, malformed state, missing ROMs, invalid card images and truncated SysEx tests passed. Sixteen overlapping project restores included four unavailable ROM folders and four missing card references. Each track recovered its own volume after relinking.
 - Each of 19 libraries passed a firmware write, playback and recall check. The patch report detected the missing library after removing its assignment from the test snapshot. A separate 141-check run included a wrong replacement image and recovery with the correct image. Config layout checks covered all eight zoom levels.
 - Direct loading of both macOS plug-in formats passed, including multi-output routing and first callbacks after idle. A trace recorded one allocation in the JUCE VST3 test host's event list during active SysEx and none in the AU test or the first resumed blocks. The [CPU and endurance results](processor-performance.md#private-release-checks) describe the workload and timing variability.
-- Both previous 0.0.38 ZIPs passed the new archive audit. The previous macOS installer matched the ZIP component files. The pending installer workflow has not run. The local pluginval binary terminated while registering its macOS application, including when invoked with only its help option. It never loaded the candidate. The local auval listing did not expose the candidate. CoreMIDI was unavailable.
-- Before publication, run the workflow and verify pluginval, auval and Windows installation. Repeat Logic stereo and multi-output recall, first-click, IAC and third-party DAW tests on a copy of a project. Hardware exchange is still outstanding.
+- Both previous 0.0.38 ZIPs passed the new archive audit. The previous macOS installer matched the ZIP component files. The candidate workflow passed both platform installer audits, pluginval and auval. The local pluginval binary terminated while registering its macOS application, including when invoked with only its help option. It never loaded the candidate. The local auval listing did not expose the candidate. CoreMIDI was unavailable.
+- Repeat Logic stereo and multi-output recall, first-click, IAC and third-party DAW tests on a copy of a project. Hardware exchange is still outstanding.
 
 ## Historical 0.0.37 preview review
 
