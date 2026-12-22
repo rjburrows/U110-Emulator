@@ -1,4 +1,25 @@
 #include "PluginProcessor.h"
+
+int U110Processor::lcdContrast() const {
+    if (settingsFile != juce::File{}) {
+        const auto file = settingsFile.getSiblingFile("lcd-contrast.txt");
+        if (file.getSize() <= 3) {
+            const auto text = file.loadFileAsString();
+            const int value = text.getIntValue();
+            if (value >= 50 && value <= 100 && juce::String(value) == text)
+                return value;
+        }
+    }
+    return 90;
+}
+
+bool U110Processor::saveContrast(int value) {
+    if (value < 50 || value > 100 || settingsFile == juce::File{})
+        return false;
+    return settingsFile.getParentDirectory().createDirectory().wasOk() &&
+           settingsFile.getSiblingFile("lcd-contrast.txt").replaceWithText(juce::String(value));
+}
+
 bool U110Processor::resumeOnLaunch() const {
     return settingsFile == juce::File{} || !settingsFile.getSiblingFile("start-with-default").existsAsFile();
 }

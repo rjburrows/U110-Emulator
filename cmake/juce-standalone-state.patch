@@ -1,19 +1,18 @@
 --- a/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
 +++ b/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
-@@ -37,6 +37,11 @@
- #ifndef DOXYGEN
+@@ -38,4 +38,11 @@
   #include <juce_audio_plugin_client/detail/juce_CreatePluginFilter.h>
  #endif
 +
 +namespace u110
 +{
++    bool canSaveResume (juce::AudioProcessor&);
++    void restoreResume (juce::AudioProcessor&, const juce::String&);
 +    void loadStandaloneStateFile (juce::AudioProcessor&, const juce::File&);
 +}
  
  namespace juce
- {
-@@ -244,19 +249,7 @@
- 
+@@ -245,17 +252,5 @@
              setLastFile (fc);
  
 -            MemoryBlock data;
@@ -32,4 +31,21 @@
 +            u110::loadStandaloneStateFile (*processor, fc.getResult());
          });
      }
+@@ -371,5 +366,6 @@
+             processor->getStateInformation (data);
  
+-            settings->setValue ("filterState", data.toBase64Encoding());
++            if (u110::canSaveResume (*processor))
++                settings->setValue ("filterState", data.toBase64Encoding());
+         }
+     }
+@@ -379,8 +375,5 @@
+         if (settings != nullptr)
+         {
+-            MemoryBlock data;
+-
+-            if (data.fromBase64Encoding (settings->getValue ("filterState")) && data.getSize() > 0)
+-                processor->setStateInformation (data.getData(), (int) data.getSize());
++            u110::restoreResume (*processor, settings->getValue ("filterState"));
+         }
+     }

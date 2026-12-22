@@ -1,6 +1,7 @@
 #include "../tools/part_editing_audit.h"
 #include "rom_catalog.h"
 #include "pcm_cards.h"
+#include "../plugin/PatchMedia.h"
 #include <iostream>
 
 using namespace u110;
@@ -81,6 +82,8 @@ int main(int argc, char** argv) try {
         std::cout << " peak " << audition(audit, slot, key) << std::endl;
         audit.writeCurrent();
         auto memory = audit.engine.batteryImage();
+        check(!missingMedia(memory, slots)[toneMedia(n)][0], "Mounted card should satisfy patch 1");
+        check(missingMedia(memory, {})[toneMedia(n)][0], "Stored patch should report missing card");
         PartAudit recalled(pair, &memory);
         recalled.select(1);
         recalled.select(0);

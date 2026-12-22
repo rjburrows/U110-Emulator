@@ -8,6 +8,7 @@ New to the emulator? Start with [installation and ROM requirements](installation
 - [User guide](user-guide.md)
 - [Standalone audio, MIDI and session files](standalone.md)
 - [Saving sounds and banks](standalone.md#save-a-session-or-bank)
+- [Opening older projects and recovering saved states](state-compatibility.md)
 - [Updates and uninstallation](installation.md#updates-and-uninstallation)
 
 ## Using the instrument

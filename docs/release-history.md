@@ -2,6 +2,13 @@
 
 These notes describe the scope at each checkpoint. For current behavior, see the [project README](../README.md).
 
+### Unreleased
+
+- Protected saved projects and Standalone resume after failed restores. [Compatibility checks](state-compatibility.md) cover schemas 1–7 and both previous public writers.
+- Added **Locate Missing Files**, a report of [stored patches that need PCM cards](pcm-cards.md#checking-a-bank), and a shared LCD contrast preference.
+- **Tools** now includes build and licence information. The clipboard report omits local paths and free-form error text.
+- Added CPU and audio comparisons, memory and multi-instance tests, malformed input cases and installer checks. See [local results and outstanding checks](release-readiness.md).
+
 ### 0.0.38
 
 - Reduced firmware memory and timer processing costs and shortened idle rendering slices.

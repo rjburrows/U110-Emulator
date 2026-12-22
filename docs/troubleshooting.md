@@ -15,7 +15,7 @@ Start with **Audition**. If it plays, the emulator can produce sound. Check your
 | Logic shows SysEx events but nothing arrives | Use an [External MIDI track and IAC](midi-and-sysex.md#sending-sysex-to-the-logic-pro-software-instrument). Reselect the direct input after reopening the project. Use a single route for each transfer. |
 | A transfer stops or reports a bad frame | Stop the sender first. Choose **SysEx → Reset input** and replay the entire transfer with safe pacing enabled. Earlier packets may already have changed memory. For output errors, reselect the port before sending again. |
 | A file will not load | **Load .syx** accepts raw SysEx. Play a MIDI file containing SysEx through a sequencer. Check [file limits](midi-and-sysex.md#native-sysex) and file access. |
-| Illegal, duplicate or unavailable card | Check the [card image](pcm-card-inventory.md). Remove the existing copy before moving it to another slot. If a file moved, use **Insert PCM card** in the saved slot to locate it again. |
+| Illegal, duplicate or unavailable card | Check the [card image](pcm-card-inventory.md). Remove the existing copy before moving it to another slot. For a moved image, use **Config → Locate Missing Files** in the development build. In 0.0.38 reinsert it in its original slot. |
 | An unexpected patch opens | Check the status bar for **Loaded Previous state**, **Loaded User Default** or **Initialised Memory**. See [startup priority](startup-defaults.md#startup-priority). |
 | A project cannot restore its sound | Keep the original project. Relink the ROM folder in **Config** and reopen a copy. Use **Discard Unresolved State** only if you intend future saves to replace the preserved state. |
 
@@ -31,7 +31,9 @@ For transport dropouts, try a larger buffer, then compare a single instance with
 
 ## Reporting a problem
 
-Paste the diagnostics into a text editor and **remove names, local paths and private project details** before sharing. Include the version, firmware revision, operating system, processor, host, plug-in format, output layout, sample rate, buffer size and steps that reproduce the problem. Mention the LCD message and whether reopening the editor helped.
+In the development build, **Tools → About** shows the version, build identifier, firmware and licence links. **Copy diagnostics** copies the OS, format, firmware, output layout, error codes, transfer counters and card identities. Folder paths, port names and raw status messages are excluded. Earlier builds can include private paths.
+
+Review the text before sharing. Remove any identifying information, including details in screenshots. Include the version, firmware revision, operating system, processor, host, plug-in format, output layout, sample rate, buffer size and steps that reproduce the problem. Mention the LCD message and whether reopening the editor helped.
 
 Follow [Contributing](../CONTRIBUTING.md) for ordinary reports and [Security](../SECURITY.md) for sensitive issues. Keep ROMs, dumps, saved memory and personal projects private.
 

@@ -9,6 +9,29 @@ constexpr auto tag = "U110LoaderState";
 constexpr auto chipSize = std::tuple_size_v<BootMemory::Chip>;
 constexpr auto memorySize = 2 * chipSize;
 
+// One immutable contract per historical writer. Migrate directly to ProjectState,
+// independent of the defaults chosen for a newly created instrument.
+enum class Field { absent, optional, required };
+struct StateSchema {
+    bool volume, engine, ram;
+    Field firmware, timestamp;
+    bool cards;
+};
+constexpr StateSchema schemas[] = {
+    {false, false, false, Field::absent,   Field::absent,   false}, // 1
+    {true,  false, false, Field::absent,   Field::absent,   false}, // 2
+    {true,  true,  false, Field::absent,   Field::absent,   false}, // 3
+    {true,  true,  true,  Field::absent,   Field::absent,   false}, // 4
+    {true,  true,  true,  Field::required, Field::absent,   false}, // 5
+    {true,  true,  true,  Field::optional, Field::required, false}, // 6
+    {true,  true,  true,  Field::optional, Field::optional, true},  // 7
+};
+static_assert(std::size(schemas) == latestStateSchema, "Define the new state migration");
+
+bool accepts(Field rule, bool present) {
+    return rule == Field::optional || present == (rule == Field::required);
+}
+
 bool readPatchRam(const juce::XmlElement& xml, std::shared_ptr<const BatteryImage>& memory,
                   std::string& error) {
     const auto encoded = xml.getStringAttribute("patchRam");
@@ -72,40 +95,49 @@ bool decodeProjectState(const void* data, int size, ProjectState& state, std::st
         error = "Cannot restore an unsupported loader state.";
         return false;
     }
-    constexpr std::array attributeCounts{0, 2, 3, 4, 6, 7};
     const auto rawSchema = xml->getStringAttribute("schema");
     const int schema = rawSchema.getIntValue();
-    const auto firmware = xml->getStringAttribute("firmwareVersion");
-    const bool hasCards = schema == 7;
-    const bool timestamped = schema == 6 || (hasCards && xml->hasAttribute("savedAtMs"));
-    const bool hasFirmware = xml->hasAttribute("firmwareVersion");
-    if (schema < 1 || schema > latestStateSchema || rawSchema != juce::String(schema) ||
-        xml->getNumAttributes() != ((schema >= 6) ? 6 + int(timestamped) + int(hasFirmware)
-                                                  : attributeCounts[std::size_t(schema)]) ||
-        !xml->hasAttribute("romFolder") || (!hasCards && xml->getNumChildElements() != 0) ||
-        ((schema == 5 || (schema >= 6 && hasFirmware)) && !supportedFirmware(firmware.toStdString()))) {
-        error = "Cannot restore an unsupported loader state.";
+    if (schema < 1 || schema > latestStateSchema || rawSchema != juce::String(schema)) {
+        error = schema > latestStateSchema ? "This state requires a newer U-110 Emulator."
+                                           : "Cannot restore an unsupported loader state.";
         return false;
     }
-    if (schema >= 3) {
+    const auto& format = schemas[schema - 1];
+    const auto firmware = xml->getStringAttribute("firmwareVersion");
+    const bool timestamped = xml->hasAttribute("savedAtMs");
+    const bool hasFirmware = xml->hasAttribute("firmwareVersion");
+    const int attributes = 2 + format.volume + format.engine + 2 * format.ram + timestamped + hasFirmware;
+    if (xml->getNumAttributes() != attributes || !xml->hasAttribute("romFolder") ||
+        xml->hasAttribute("volume") != format.volume || xml->hasAttribute("engine") != format.engine ||
+        xml->hasAttribute("patchRam") != format.ram || xml->hasAttribute("patchSha256") != format.ram ||
+        !accepts(format.firmware, hasFirmware) || !accepts(format.timestamp, timestamped) ||
+        (!format.cards && xml->getNumChildElements() != 0)) {
+        error = "Saved state fields do not match the declared format.";
+        return false;
+    }
+    if (hasFirmware && !supportedFirmware(firmware.toStdString())) {
+        error = "Saved state requires unsupported firmware.";
+        return false;
+    }
+    if (format.engine) {
         const auto engine = xml->getStringAttribute("engine");
         if (engine != "piano" && engine != "native") {
             error = "Cannot restore unsupported playback engine.";
             return false;
         }
     }
-    const double volume = schema == 1 ? 0.75 : xml->getDoubleAttribute("volume", -1);
+    const double volume = format.volume ? xml->getDoubleAttribute("volume", -1) : 0.75;
     if (!std::isfinite(volume) || volume < 0 || volume > 1) {
         error = "Cannot restore invalid volume.";
         return false;
     }
     ProjectState decoded;
-    if (schema >= 4 && !readPatchRam(*xml, decoded.memory, error))
+    if (format.ram && !readPatchRam(*xml, decoded.memory, error))
         return false;
     decoded.romFolder = xml->getStringAttribute("romFolder").toStdString();
-    if (schema >= 5)
+    if (hasFirmware)
         decoded.firmware = firmware.toStdString();
-    if (hasCards && !readCards(*xml, decoded.cards)) {
+    if (format.cards && !readCards(*xml, decoded.cards)) {
         error = "Cannot restore invalid PCM card slots.";
         return false;
     }
@@ -135,7 +167,7 @@ void encodeProjectState(const std::string& romFolder, const std::string& firmwar
     if (savedAtMs > 0)
         schema = 6;
     if (hasCards)
-        schema = latestStateSchema;
+        schema = 7;
     xml.setAttribute("schema", schema);
     for (unsigned slot = 0; slot < cards.size(); ++slot) {
         const auto& card = cards[slot];

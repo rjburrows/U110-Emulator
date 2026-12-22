@@ -46,6 +46,8 @@ The saved default includes sound memory, selected patch, volume and card file re
 
 Each load uses one snapshot. Saving or clearing a default in another instance leaves the running sound alone. If the stored copy changes while a confirmation is open, review the refreshed details and try again.
 
+If Standalone cannot resume, it keeps the previous settings entry for recovery. See [opening older projects](state-compatibility.md).
+
 If a project cannot be restored, the plug-in preserves its original sound data for subsequent saves. Correct the ROM configuration and reload the project. To abandon recovery, choose **Config → Discard Unresolved State** and confirm. Subsequent saves then use the current instrument state.
 
 [User guide](user-guide.md) · [Troubleshooting](troubleshooting.md) · [Test procedures](release-readiness.md)

@@ -99,6 +99,14 @@ void inspectConfig(U110Processor& p, bool valid, bool exists, const juce::File& 
 
 void testDefaultStore() {
     Sandbox box;
+    {
+        const auto app = create(box, Host::wrapperType_Standalone);
+        requireDefault(app->lcdContrast() == 90 && app->saveContrast(65), "Persist LCD contrast");
+        const auto plugin = create(box, Host::wrapperType_VST3);
+        requireDefault(plugin->lcdContrast() == 65 && !plugin->saveContrast(200), "Shared LCD preference");
+        requireDefault(box.root.getChildFile("lcd-contrast.txt").replaceWithText("xyz") &&
+                       plugin->lcdContrast() == 90, "Malformed LCD preference");
+    }
     requireDefault(
         U110Editor::defaultQuestion(Action::save, false).isEmpty() &&
             U110Editor::defaultQuestion(Action::save, true).startsWith("Replace the shared default") &&
@@ -340,6 +348,42 @@ void testUserDefaults(const char* directory, const juce::File& previews) {
         requireDefault(waitBoot(*track).loaded, "Concurrent project startup");
     std::cout << "16 overlapping startup requests: "
               << std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() << " s\n";
+    const auto base = tracks.front()->session.projectSave(tracks.front()->masterGain);
+    requireDefault(base.memory != nullptr, "No startup memory");
+    std::array<juce::MemoryBlock, 16> snapshots;
+    for (size_t i = 0; i < tracks.size(); ++i) {
+        u110::PcmCardSlots savedSlots{};
+        if (i % 4 == 1) {
+            savedSlots[0].path = box.root.getChildFile("missing.rom").getFullPathName().toStdString();
+            savedSlots[0].number = 8;
+            savedSlots[0].sha256.assign(64, 'a');
+        }
+        const auto folder = i % 4 == 0 ? box.root.getChildFile("absent").getFullPathName().toStdString()
+                                       : base.folder;
+        u110::encodeProjectState(folder, base.firmware, float(i + 1) / 16, base.memory.get(), snapshots[i], 0, savedSlots);
+        tracks[i]->setStateInformation(snapshots[i].getData(), int(snapshots[i].getSize()));
+    }
+    for (size_t i = 0; i < tracks.size(); ++i) {
+        auto& track = *tracks[i];
+        const auto result = waitBoot(track);
+        juce::MemoryBlock saved;
+        track.getStateInformation(saved);
+        if (i % 4 == 0) {
+            requireDefault(track.session.unresolvedProject() && snapshots[i] == saved, "Lost missing ROM state");
+            requireDefault(track.session.request(base.folder, {}, {}, LoaderSession::RomLoad::Config),
+                           "Could not retry missing folder");
+        } else {
+            requireDefault(result.loaded && !track.session.unresolvedProject(), "Concurrent restore failed");
+            if (i % 4 == 1)
+                requireDefault(!result.cards[0].mounted && result.cards[0].number == 8, "Lost missing PCM");
+        }
+    }
+    for (size_t i = 0; i < tracks.size(); ++i) {
+        auto& track = *tracks[i];
+        requireDefault(waitBoot(track).loaded && !track.session.unresolvedProject() &&
+                       juce::approximatelyEqual(track.session.projectSave(track.masterGain).gain, float(i+1)/16),
+                       "Track gain crossed instances or relinking failed");
+    }
     change(p, Action::clear, true);
     requireDefault(!p.defaultInfo("2.03").exists, "Clear saved copy");
     expect(*blank, .55f, "P-02:");

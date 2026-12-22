@@ -607,19 +607,22 @@ bool LoaderSession::request(const std::string& directory, std::shared_ptr<const 
     wake.signal();
     return true;
 }
-std::uint64_t LoaderSession::requestCard(unsigned slot, const std::string& path) {
+std::uint64_t LoaderSession::requestCard(unsigned slot, const std::string& path, const std::string& expectedHash) {
     if (slot >= u110::PcmCardSlots{}.size())
         return 0;
     std::uint64_t ticket;
     {
         std::lock_guard<std::mutex> lock(mutex);
         touchStatus();
+        if (!expectedHash.empty() && (path.empty() || state.cards[slot].mounted ||
+                                      state.cards[slot].sha256 != expectedHash))
+            return 0;
         if (!state.loaded || state.busy || (path.empty() && state.cards[slot].path.empty()))
             return 0;
         state.busy = true;
         state.failure = LoaderFailure::None;
         ticket = ++state.generation;
-        pending = Job{ticket, CardJob{slot, path}};
+        pending = Job{ticket, CardJob{slot, !expectedHash.empty(), path}};
         state.exportData.reset();
         state.exportGeneration = 0;
         state.message = path.empty() ? "Removing PCM card..." : "Checking card...";
@@ -1030,7 +1033,9 @@ void LoaderSession::run() {
                         changedCard = card->slot;
                         activeCards = state.cards;
                         plan.cards = activeCards;
-                        plan.cards[card->slot] = {};
+                        // Relinking retains the saved number and fingerprint for readPcmCard.
+                        if (!card->relink)
+                            plan.cards[card->slot] = {};
                         plan.cards[card->slot].path = std::move(card->path);
                     } else {
                         auto& sysex = std::get<SysexJob>(job.work);

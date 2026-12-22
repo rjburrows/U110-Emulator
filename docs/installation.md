@@ -87,6 +87,14 @@ Quit Standalone and all DAWs. Back up projects and banks before changing install
 
 Use the same installation method and destinations as before. The installer replaces the selected components at those locations. For a manual update, replace each whole bundle or application. If switching methods, move the previous copies outside the folders your host scans. Reopen your DAW and check a copy of a saved project.
 
+### Roll back to an earlier release
+
+1. Quit Standalone and the DAW. Keep the newer installer, your latest projects, bank exports, settings and external media in a separate backup. Preserve the copies you made before the upgrade.
+2. Choose the previous tag from [public releases](https://github.com/rjburrows/U110-Emulator/releases). Download its installer or manual ZIP and the matching checksum file. Verify the download as described above.
+3. On macOS, move the newer app and complete plug-in bundles out of the scanned locations, then install the earlier versions in the same locations. On Windows, uninstall the newer installer build first or replace the complete manual copies. Keep one copy of each format.
+4. Restore a copy of the earlier settings if needed. Start Standalone, select the original firmware and confirm playback. Rescan plug-ins and open a **copy of the pre-upgrade DAW project**. Check each part, card and output before saving. Older builds can reject newer state formats.
+5. If the earlier build cannot restore the sound, close without saving and reinstall the newer build. Restore the matching backup. See [state recovery](state-compatibility.md).
+
 ### Remove on macOS
 
 In Finder, use **Go → Go to Folder** and the [installation table](#install-on-macos) to locate the copies you installed. Move only **U-110 Emulator.app**, **U-110 Emulator.component** and **U-110 Emulator.vst3** to the Trash. Remove the installed documentation folder `/Library/Application Support/U110Emulator/` if you no longer need it.

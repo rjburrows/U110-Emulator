@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "PatchMedia.h"
 namespace {
 const juce::Colour background(0xff11171c), accent(0xff9ccfc2);
 void heading(juce::Label& label, const char* text) {
@@ -76,6 +77,29 @@ U110Editor::U110Editor(U110Processor& p)
         sysex.addAndMakeVisible(item);
     for (auto* item : std::initializer_list<juce::Component*>{&toolsHeading, &diagnostics, &copyDiagnostics})
         tools.addAndMakeVisible(item);
+    config.addAndMakeVisible(locate);
+    locate.setComponentID("media.locate");
+    locate.onClick = [this] { locateMissing(); };
+    tools.addAndMakeVisible(mediaReport);
+    mediaReport.setComponentID("tools.media");
+    mediaReport.onClick = [this] { showPatchMedia(); };
+    tools.addAndMakeVisible(about);
+    about.setComponentID("tools.about");
+    about.onClick = [this] { showAbout(); };
+    config.addAndMakeVisible(contrast);
+    contrast.setComponentID("view.contrast");
+    for (int i = 50; i <= 100; i += 5)
+        contrast.addItem("LCD contrast " + juce::String(i) + "%", i);
+    const auto initialContrast = p.lcdContrast();
+    contrast.setSelectedId(initialContrast, juce::dontSendNotification);
+    panel.setContrast(initialContrast);
+    contrast.onChange = [this] {
+        const int value = contrast.getSelectedId();
+        panel.setContrast(value);
+        if (!loaderProcessor.saveContrast(value))
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                "LCD contrast", "Changed for this window only. Could not save the preference.", "OK", this);
+    };
     heading(romHeading, "ROM locations");
     heading(powerHeading, "Power");
     heading(portHeading, "Direct SysEx ports");
@@ -162,9 +186,8 @@ U110Editor::U110Editor(U110Processor& p)
     };
     copyDiagnostics.setComponentID("tools.copyDiagnostics");
     copyDiagnostics.onClick = [this] {
-        juce::SystemClipboard::copyTextToClipboard(
-            juce::String("U-110 Emulator ") + JucePlugin_VersionString + "\n" + diagnostics.getText() + "\n" +
-            paths.getText() + "\n" + juce::String::fromUTF8(current.message.c_str()));
+        updateTools(lastFault);
+        juce::SystemClipboard::copyTextToClipboard(supportReport);
     };
     updateEditorSize();
     timerCallback();
@@ -195,7 +218,7 @@ void U110Editor::showSettings(unsigned page) {
     refreshDefaultInfo = true;
     settings.show(page);
     updateEditorSize();
-    timerCallback();
+    refreshEditor(true);
 }
 void U110Editor::closeSettings() {
     if (choosing)
@@ -206,7 +229,7 @@ void U110Editor::closeSettings() {
 void U110Editor::updateEditorSize() {
     const float scale = float(loaderProcessor.editorZoom) * .01f;
     const int height = settings.isVisible() ? settingsHeight : closedHeight;
-    setSize(juce::roundToInt(U110FrontPanel::panelWidth * scale), juce::roundToInt(height * scale));
+    setSize(juce::roundToInt(U110FrontPanel::panelWidth * scale), juce::roundToInt(float(height) * scale));
     resized();
     repaint();
 }
@@ -239,7 +262,9 @@ void U110Editor::showCardMenu(unsigned slot, juce::Component& target) {
     const auto& card = displayedCards[slot];
     const bool ready = current.loaded && !current.busy;
     juce::PopupMenu menu;
-    menu.addSectionHeader("Slot " + juce::String(slot + 1) + "   " + cardDescription(card));
+    menu.addSectionHeader(cardButtons[slot].getButtonText());
+    if (!ready)
+        menu.addSectionHeader(current.busy ? "Wait for loading to finish" : "Load the base ROMs first");
     menu.addItem(1, "Insert PCM card", ready);
     if (!card.path.empty())
         menu.addItem(2, "Remove PCM card", ready);
@@ -254,36 +279,45 @@ void U110Editor::showCardMenu(unsigned slot, juce::Component& target) {
     });
 }
 
-void U110Editor::chooseCard(unsigned slot) {
+void U110Editor::chooseCard(unsigned slot, bool relink) {
     if (choosing || current.busy || !current.loaded)
         return;
     choosing = true;
     timerCallback();
+    const auto expected = relink ? displayedCards[slot].sha256 : std::string{};
+    if (relink && (expected.empty() || displayedCards[slot].mounted)) {
+        choosing = false;
+        timerCallback();
+        return;
+    }
     const auto& path = displayedCards[slot].path;
     const auto initial =
         path.empty()
             ? juce::File(juce::String(loaderProcessor.session.firmwareSelection().referenceDirectory))
             : juce::File(juce::String(path)).getParentDirectory();
-    chooser = std::make_unique<juce::FileChooser>("Insert PCM card into slot " + juce::String(slot + 1),
+    chooser = std::make_unique<juce::FileChooser>((relink ? "Locate saved PCM card for slot " : "Insert PCM card into slot ") + juce::String(slot + 1),
                                                   initial, "*.bin;*.rom;*.BIN;*.ROM", true);
     juce::Component::SafePointer<U110Editor> safe(this);
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                         [safe, slot](const juce::FileChooser& dialog) {
+                         [safe, slot, expected](const juce::FileChooser& dialog) {
                              if (!safe)
                                  return;
                              safe->choosing = false;
                              const auto file = dialog.getResult();
                              if (file != juce::File{})
-                                 safe->changeCard(slot, file);
+                                 safe->changeCard(slot, file, expected);
                              else
                                  safe->timerCallback();
                          });
 }
 
-void U110Editor::changeCard(unsigned slot, const juce::File& file) {
+void U110Editor::changeCard(unsigned slot, const juce::File& file, const std::string& expectedHash) {
     const bool inserting = file != juce::File{};
     cardOperation = loaderProcessor.session.requestCard(slot, inserting ? file.getFullPathName().toStdString()
-                                                                        : std::string{});
+                                                                        : std::string{}, expectedHash);
+    if (!cardOperation && !expectedHash.empty())
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Locate PCM card",
+            "The slot or project changed. Check the slot and try again.", "OK", this);
     cardCheckUntil = cardOperation && inserting ? juce::Time::getMillisecondCounterHiRes() + 360 : 0;
     cardErrorUntil = 0;
     timerCallback();
@@ -367,6 +401,9 @@ void U110Editor::selectPorts() {
         out >= 0 && out < outputs.size() ? outputs[out].identifier : juce::String{});
 }
 void U110Editor::timerCallback() {
+    refreshEditor(false);
+}
+void U110Editor::refreshEditor(bool openingSettings) {
     const bool visible = isShowing();
     wasShown |= visible;
     const int period = visible ? 1000 / 30 : 200;
@@ -376,16 +413,17 @@ void U110Editor::timerCallback() {
     const auto revision = loaderProcessor.session.editorRevision();
     // Detached, never-shown editors also serve offline previews. Once hosted,
     // skip polling panel, ports, and meters while hidden. Re-show refreshes immediately.
-    if (wasShown && !visible && revision == statusRevision && fault == lastFault &&
+    if (!openingSettings && wasShown && !visible && revision == statusRevision && fault == lastFault &&
         !cardOperation && !choosing && !receivingFile)
         return;
-    if (revision != statusRevision || fault != lastFault) {
+    const bool wasLoading = current.busy && !current.loaded;
+    if (openingSettings || revision != statusRevision || fault != lastFault) {
         current = loaderProcessor.session.editorStatus(true);
         statusRevision = revision;
         lastFault = fault;
     }
     receivingFile = loaderProcessor.nativeSysex.fileReplayActive();
-    updateCardSlots();
+    updateCardSlots(openingSettings || wasLoading != (current.busy && !current.loaded));
     const auto now = juce::Time::getMillisecondCounterHiRes();
     updateCardNotice(now);
     const bool panelEnabled = current.loaded && (!current.busy || cardOperation) && !fault;
@@ -438,8 +476,8 @@ void U110Editor::updateSettings(int fault) {
     }
     settings.setMessage(juce::String::fromUTF8(current.message.c_str()));
 }
-void U110Editor::updateCardSlots() {
-    if (displayedCardRevision == current.completed)
+void U110Editor::updateCardSlots(bool force) {
+    if (!force && displayedCardRevision == current.completed)
         return;
     displayedCardRevision = current.completed;
     displayedCards = loaderProcessor.session.cardSlots();
@@ -448,8 +486,11 @@ void U110Editor::updateCardSlots() {
         const auto description = "Slot " + juce::String(slot + 1) + "   " + cardDescription(card);
         const auto tooltip = card.path.empty() ? description : description + "\n" + juce::String(card.path);
         panel.setCardSlot(slot, card.mounted ? cardNumber(card.number) : juce::String{}, tooltip);
-        cardButtons[slot].setButtonText(description);
-        cardButtons[slot].setTooltip(tooltip);
+        const auto label = current.busy && !current.loaded
+                               ? "Slot " + juce::String(slot + 1) + "   Loading ROMs"
+                               : description;
+        cardButtons[slot].setButtonText(label);
+        cardButtons[slot].setTooltip(current.busy && !current.loaded ? label : tooltip);
     }
 }
 
@@ -470,6 +511,10 @@ void U110Editor::updateConfig() {
     restoreDefault.setEnabled(ready && defaultState.valid);
     clearDefault.setEnabled(available && defaultState.exists);
     standaloneMode.setEnabled(!choosing);
+    const bool missing = std::any_of(displayedCards.begin(), displayedCards.end(),
+                                    [](const auto& c) { return !c.path.empty() && !c.mounted; });
+    locate.setEnabled(!choosing && !current.busy && !receivingFile &&
+                      (missing || current.unresolved || !current.loaded));
     discardProject.setVisible(current.unresolved);
     discardProject.setEnabled(!current.busy && !choosing);
     const auto path = selection.referenceDirectory.empty()
@@ -503,7 +548,7 @@ void U110Editor::updateConfig() {
     cold.setEnabled(current.loaded && !current.busy && !choosing);
     warm.setEnabled(cold.isEnabled());
     for (auto& button : cardButtons)
-        button.setEnabled(cold.isEnabled());
+        button.setEnabled(!choosing);
 }
 void U110Editor::updateSysEx(int fault) {
     const auto ports = loaderProcessor.nativeSysex.view();
@@ -594,6 +639,20 @@ void U110Editor::updateTools(int fault) {
         if (!card.path.empty())
             cardInfo += "\nSlot " + juce::String(i + 1) + ": " + cardNumber(card.number) + " | " + card.layout();
     }
+    // Keep paths, device names, raw error strings and project data out of clipboard reports.
+    const auto revision = loaderProcessor.session.firmwareSelection().firmwareVersion;
+    supportReport = juce::String("U-110 Emulator ") + JucePlugin_VersionString + " (" U110_BUILD_ID ") | " +
+        juce::SystemStats::getOperatingSystemName() + " | " +
+        juce::AudioProcessor::getWrapperTypeDescription(loaderProcessor.wrapperType) +
+        "\nFirmware " + (u110::supportedFirmware(revision) ? juce::String(revision) : "unavailable") +
+        " | Fault " + juce::String(fault) + " | Loader " + juce::String(int(current.failure)) +
+        "\nOutput " + outputSummary + " | " + routing +
+        "\nDeferred " + juce::String(deferred) + " | Stale " + juce::String(stale) +
+        " | Overflows " + juce::String(overflows) + " | Buffer waits/growth " +
+        juce::String(waits) + "/" + juce::String(growths) +
+        "\nSysEx received/sent/dropped " + juce::String(juce::int64(ports.received)) + "/" +
+        juce::String(juce::int64(ports.sent)) + "/" + juce::String(audioDrops) + cardInfo;
+    mediaReport.setEnabled(current.loaded && !current.busy && !current.unresolved);
     diagnostics.setText(
         juce::String("U-110 Emulator ") + JucePlugin_VersionString + "\nNative U-110 firmware | " +
             (current.loaded ? "ROMs loaded" : "ROMs not loaded") +
@@ -701,6 +760,10 @@ void U110Editor::resized() {
     toolsHeading.setBounds(0, 0, 692, 20);
     diagnostics.setBounds(0, 30, 692, 206);
     copyDiagnostics.setBounds(0, 238, 210, 32);
+    mediaReport.setBounds(224, 238, 230, 32);
+    about.setBounds(468, 238, 150, 32);
+    contrast.setBounds(712, 278, 334, 32);
+    locate.setBounds(358, 278, 334, 32);
 }
 void U110Editor::paint(juce::Graphics& g) {
     g.fillAll(background);
@@ -847,4 +910,86 @@ void U110Editor::defaultAction(U110Processor::DefaultAction action) {
     juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Startup default", question,
                                        action == Action::clear ? "Delete" : "Replace", "Cancel", this,
                                        juce::ModalCallbackFunction::create(apply));
+}
+
+void U110Editor::locateMissing() {
+    juce::PopupMenu menu;
+    menu.addItem(1, "Choose firmware and wave ROM folder", current.unresolved || !current.loaded);
+    for (unsigned slot = 0; slot < displayedCards.size(); ++slot) {
+        const auto& card = displayedCards[slot];
+        if (!card.mounted && !card.sha256.empty())
+            menu.addItem(int(slot) + 2, "Slot " + juce::String(slot + 1) + "   " + cardNumber(card.number),
+                         current.loaded && !current.unresolved);
+    }
+    juce::Component::SafePointer<U110Editor> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&locate), [safe](int action) {
+        if (!safe || safe->choosing || safe->current.busy)
+            return;
+        if (action == 1)
+            safe->chooseRoms();
+        else if (action >= 2 && action <= 5)
+            safe->chooseCard(unsigned(action - 2), true);
+    });
+}
+
+void U110Editor::showPatchMedia() {
+    const auto saved = loaderProcessor.session.projectSave(loaderProcessor.masterGain);
+    if (!saved.memory || current.unresolved || current.busy)
+        return;
+    const auto missing = u110::missingMedia(*saved.memory, saved.cards);
+    juce::PopupMenu menu;
+    menu.addSectionHeader("Stored patches requiring unavailable Tone Media");
+    int id = 1;
+    for (unsigned media = 1; media < missing.size(); ++media) {
+        if (!missing[media].any())
+            continue;
+        juce::StringArray patches;
+        for (unsigned patch = 0; patch < 64; ++patch)
+            if (missing[media][patch])
+                patches.add("P-" + juce::String(patch + 1).paddedLeft('0', 2));
+        juce::PopupMenu list;
+        for (const auto& patch : patches)
+            list.addItem(++id, patch, false);
+        menu.addSubMenu("Media " + juce::String(media).paddedLeft('0', 2) + "   (" +
+                        juce::String(patches.size()) + " patches)", list);
+    }
+    if (id == 1)
+        menu.addItem(1, "All referenced media available", false);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&mediaReport));
+}
+
+namespace {
+class AboutPanel final : public juce::Component {
+    juce::Label details;
+    juce::HyperlinkButton project{"GitHub project", juce::URL("https://github.com/rjburrows/U110-Emulator")};
+    juce::HyperlinkButton licences{"Licences and notices",
+        juce::URL("https://github.com/rjburrows/U110-Emulator/blob/main/docs/licensing.md")};
+
+  public:
+    explicit AboutPanel(const std::string& revision) {
+        setSize(408, 152);
+        details.setBounds(8, 4, 392, 104);
+        details.setJustificationType(juce::Justification::centred);
+        details.setColour(juce::Label::textColourId, juce::Colours::white);
+        details.setText(juce::String("U-110 Emulator ") + JucePlugin_VersionString +
+                        "\nBuild " U110_BUILD_ID "   |   Firmware " +
+                        (revision.empty() ? "not loaded" : revision) +
+                        "\nIndependent emulator   |   GNU AGPL v3\nJUCE " +
+                        juce::String(JUCE_MAJOR_VERSION) + "." + juce::String(JUCE_MINOR_VERSION) + "." +
+                        juce::String(JUCE_BUILDNUMBER), juce::dontSendNotification);
+        addAndMakeVisible(details);
+        project.setBounds(12, 110, 160, 30);
+        licences.setBounds(176, 110, 220, 30);
+        for (auto* link : {&project, &licences}) {
+            link->setColour(juce::HyperlinkButton::textColourId, accent);
+            addAndMakeVisible(link);
+        }
+    }
+};
+} // namespace
+
+void U110Editor::showAbout() {
+    auto info = std::make_unique<AboutPanel>(loaderProcessor.session.firmwareSelection().firmwareVersion);
+    juce::CallOutBox::launchAsynchronously(std::move(info), settings.getLocalArea(&about, about.getLocalBounds()),
+                                          &settings);
 }

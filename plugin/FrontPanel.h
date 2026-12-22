@@ -16,6 +16,7 @@ public:
     void syncVolume(float);
     void bindButtons(std::function<void(unsigned,bool)>,std::function<void(unsigned)> cancel={});
     void cancelGestures();
+    void setContrast(int value) { contrast = float(value) * .01f; repaint(); }
     void setPanelEnabled(bool);
     void bindCardMenus(std::function<void(unsigned,juce::Component&)>);
     void setCardNotice(const juce::String&);
@@ -26,6 +27,7 @@ public:
     // Base size before uniform Config zoom.
     static constexpr int panelWidth=1440,panelHeight=148;
 private:
+    float contrast = .9f;
     class Cap final : public juce::TextButton {
     public:
         explicit Cap(const juce::String& name):TextButton(name) {}

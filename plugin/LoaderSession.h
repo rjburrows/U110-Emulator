@@ -102,7 +102,7 @@ class LoaderSession {
                  const std::string& firmwareVersion = {}, RomLoad source = RomLoad::Instance,
                  std::optional<RestoreOrigin> restoreOrigin = {}, u110::PcmCardSlots cards = {},
                  std::optional<float> restoreGain = {}, HostState hostState = {});
-    std::uint64_t requestCard(unsigned slot, const std::string& path);
+    std::uint64_t requestCard(unsigned slot, const std::string& path, const std::string& expectedHash = {});
     u110::PcmCardSlots cardSlots() const;
     bool requestSysexFile(const std::string& path, SysexFileAction);
     std::uint64_t requestSysexDump(bool bank);
@@ -219,6 +219,7 @@ class LoaderSession {
     };
     struct CardJob {
         unsigned slot;
+        bool relink;
         std::string path;
     };
     struct SysexJob {

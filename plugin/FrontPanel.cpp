@@ -239,7 +239,7 @@ void U110FrontPanel::paint(juce::Graphics& g) {
         for(unsigned py=0;py<8;++py) for(unsigned px=0;px<5;++px) g.fillRect(x-1+float(px)*2.0f,y+float(py)*3.0f,1.5f,2.0f);
         if (!display) continue;
         const auto code=static_cast<unsigned char>(rows[row][col]);
-        g.setColour(juce::Colour(0xff10230b).withAlpha(0.9f));
+        g.setColour(juce::Colour(0xff10230b).withAlpha(contrast));
         if (code<16) {
             for (unsigned py=0;py<8;++py) for (unsigned px=0;px<5;++px) {
                 const auto index=(code&7u)*8+py;

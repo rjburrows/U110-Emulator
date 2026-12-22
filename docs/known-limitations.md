@@ -5,8 +5,9 @@
 - The 35 dry modes support independent outputs. The 15 effects modes use Mix.
   Audible chorus and tremolo, physical output jacks and full hardware timing
   remain unverified or incomplete. Service diagnostics cannot verify analogue sound.
-- Of the 15 catalogued card identities, only SN-U110-08 and -09 have been
-  exercised here with matching images. Missing external files can affect recall.
+- All [19 supported libraries](pcm-card-inventory.md) passed a sample playback
+  check in software. Individual tones and physical card behaviour still need
+  verification. Missing external files can affect recall.
 - Logic Pro users should route recorded SysEx through [IAC](midi-and-sysex.md).
   Select a single input route. Direct input accepts up to 266 bytes per frame
   including F0 and F7. After five seconds without progress, stop the sender,

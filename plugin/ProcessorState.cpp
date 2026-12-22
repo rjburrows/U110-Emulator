@@ -1,3 +1,4 @@
+#include "ResumeState.h"
 #include "PluginProcessor.h"
 namespace {
 juce::File standaloneSettingsFile() {
@@ -47,36 +48,57 @@ void U110Processor::restoreState(const void* data, int size, const juce::String&
     const bool startup = wrapperType == wrapperType_Standalone && firstStandaloneRestore.exchange(false);
     if (startup && fileName.isEmpty() && skipResume)
         return;
-    const bool host = wrapperType != wrapperType_Standalone;
+    // A manual import has its own source file. A failed automatic resume
+    // must instead retain the original bytes, just like a DAW project.
+    const bool preserve = wrapperType != wrapperType_Standalone || (startup && fileName.isEmpty());
     u110::ProjectState state;
     std::string error;
     LoaderSession::HostState original;
-    if (host && data && size > 0 && size <= u110::projectStateLimit) {
+    if (preserve && data && size > 0 && size <= u110::projectStateLimit) {
         const auto* begin = static_cast<const std::uint8_t*>(data);
         original = std::make_shared<const u110::Bytes>(begin, begin + size);
     }
     if (!u110::decodeProjectState(data, size, state, error)) {
-        if (host)
+        if (preserve)
             session.rejectProject(error, std::move(original));
         else
             session.reportError("State restore failed: " + error, LoaderFailure::Restore);
         return;
     }
-    if (!host) {
+    if (wrapperType == wrapperType_Standalone) {
         if (startup && fileName.isEmpty() && state.savedAtMs == 0)
             state.savedAtMs = standaloneSettingsFile().getLastModificationTime().toMilliseconds();
     }
     std::optional<RestoreOrigin> origin;
     if (!state.romFolder.empty() || state.memory)
-        origin = RestoreOrigin{host ? 0 : state.savedAtMs,
+        origin = RestoreOrigin{wrapperType == wrapperType_Standalone ? state.savedAtMs : 0,
                                fileName.replaceCharacters("\r\n\t", "   ").toStdString()};
     if (!session.request(state.romFolder, state.memory, state.firmware, LoaderSession::RomLoad::Restore,
                          std::move(origin), std::move(state.cards), state.volume, original) &&
-        host) {
+        preserve) {
         session.rejectProject("Invalid ROM location.", std::move(original));
     }
 }
 namespace u110 {
+bool canSaveResume(juce::AudioProcessor& processor) {
+    return !static_cast<U110Processor&>(processor).session.unresolvedProject();
+}
+
+void restoreResume(juce::AudioProcessor& processor, const juce::String& encoded) {
+    if (encoded.isEmpty())
+        return;
+    // JUCE allocates from the decimal prefix. Bound it before decoding.
+    const auto prefix = encoded.upToFirstOccurrenceOf(".", false, false);
+    const int size = prefix.getIntValue();
+    juce::MemoryBlock data;
+    if (size > 0 && size <= projectStateLimit && prefix == juce::String(size) &&
+        encoded.length() == prefix.length() + 1 + (8 * size + 5) / 6 &&
+        data.fromBase64Encoding(encoded) && data.toBase64Encoding() == encoded)
+        processor.setStateInformation(data.getData(), size);
+    else
+        processor.setStateInformation(nullptr, 0);
+}
+
 void loadStandaloneStateFile(juce::AudioProcessor&, const juce::File&);
 void loadStandaloneStateFile(juce::AudioProcessor& processor, const juce::File& file) {
     // The standalone wrapper is built specifically for U110Processor.

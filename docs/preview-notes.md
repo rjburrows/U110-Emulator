@@ -2,7 +2,11 @@
 
 **Experimental test build** for personal exploration and demonstration. Back up important banks and test existing projects on copies.
 
-## What changed
+## In development
+
+The [unreleased changes](release-history.md#unreleased) include recovery of missing media, LCD contrast and more private diagnostics. The published downloads below remain at 0.0.38.
+
+## What changed in 0.0.38
 
 This preview reduces CPU work during firmware playback. Ordinary memory reads bypass unrelated device checks. The processor checks active timer deadlines before rescheduling peripherals. The firmware clock and audio rate are unchanged.
 
@@ -29,7 +33,7 @@ The macOS package is unsigned and the apps use local signatures without notariza
 ## Known limits
 
 - The 35 dry modes support independent outputs. The 15 effects modes use Mix only. Audible chorus and tremolo remain incomplete.
-- The emulator recognizes 15 PCM card identities. Playback has been tested with SN-U110-08 and SN-U110-09.
+- A sample from each of the [19 recognised card libraries](pcm-card-inventory.md) has played in software. Individual tones may vary.
 - Physical MIDI exchange and complete hardware timing remain unverified. Check the destination patch after transferring data.
 
 [User guide](user-guide.md) · [Known limitations](known-limitations.md) · [Troubleshooting and reports](troubleshooting.md#reporting-a-problem) · [Development history](release-history.md)

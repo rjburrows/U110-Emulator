@@ -2,6 +2,7 @@
 import argparse
 import itertools
 import subprocess
+import sys
 
 HEADER = ("instances,rate,frames,parts,channels,editor,blocks,cpu_pct_one_core,"
           "rss_delta_mib,median_us,p99_us,max_us,late_batches,deferred_blocks")
@@ -39,7 +40,11 @@ def main():
     group.add_argument("--full", action="store_true", help="run all 1080 combinations")
     parser.add_argument("--blocks", type=int, default=1024)
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--gate", action="store_true", help="fail if any median CPU rises over 10 percent")
     args = parser.parse_args()
+    if args.gate and (not args.compare or not args.multi_only or args.repeat < 3 or args.blocks < 512):
+        parser.error("--gate requires --compare, --multi-only, >=3 repeats and >=512 blocks")
+    results = []
     if args.repeat < 1 or not 1 <= args.blocks <= 1000000:
         parser.error("repeat and blocks must be positive, with at most 1000000 blocks")
     print(("trial,build," if args.compare else "") + HEADER, flush=True)
@@ -52,7 +57,15 @@ def main():
                 row = measure(executable, args.rom_folder, case, args.blocks)
                 prefix = f"{trial+1},{name}," if args.compare else ""
                 print(prefix + row, flush=True)
+                if args.gate:
+                    results.append(dict(zip(("trial,build," + HEADER).split(","), (prefix + row).split(","))))
         programs.reverse()
+    if args.gate:
+        from contextlib import redirect_stdout
+        from performance_gate import evaluate
+        with redirect_stdout(sys.stderr):
+            if evaluate(results):
+                sys.exit("Median CPU exceeded the 10% release threshold")
 
 
 if __name__ == "__main__":

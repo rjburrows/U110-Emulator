@@ -23,6 +23,7 @@ struct ProcessorHandoverTest {
     }
 };
 void testDefaultStore();
+void testStateCompatibility(const char*);
 void testUserDefaults(const char*,const juce::File&);
 void testMidiWorkerRecovery();
 void testAuDirectInput(LoaderSession::WorkerHooks,const char*,const char*);
@@ -104,6 +105,40 @@ LoaderSession::WorkerHooks syntheticRomHooks() {
 }
 
 #include "transport_checks.h"
+
+void firstConfigDuringStartup() {
+    WorkerGate gate;
+    auto hooks=syntheticRomHooks();
+    hooks.readDefault=[&](const std::string&) {
+        gate.pause();
+        LoaderSession::StartupSound sound;
+        sound.memory=std::make_shared<u110::BatteryImage>();
+        return sound;
+    };
+    U110Processor p(nullptr,{},std::move(hooks));
+    OpenGateOnExit release{gate};
+    p.session.request(fixturePath("fixture"),{}, "2.03",LoaderSession::RomLoad::Default);
+    check(gate.arrived(),"Paused first load before opening Config");
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+    dynamic_cast<juce::TextButton*>(editor->findChildWithID("menu.config"))->onClick();
+    auto* page=editor->findChildWithID("settings.dialog")->findChildWithID("settings.page.0");
+    auto verify=[&](const juce::String& state) {
+        for(int i=1;i<=4;++i) {
+            auto* slot=dynamic_cast<juce::TextButton*>(page->findChildWithID("config.card."+juce::String(i)));
+            check(page->isVisible() && slot && slot->isVisible() &&
+                  page->getComponentAt(slot->getBounds().getCentre())==slot &&
+                  slot->getButtonText().startsWith("Slot "+juce::String(i)), "First Config shows each slot");
+            check(slot->isEnabled(),"First Config allows slot navigation");
+            check(slot->getButtonText().contains(state),"Slot reflects startup progress");
+        }
+    };
+    verify("Loading");
+    gate.open();
+    check(settled(p).loaded,"First load completes with Config open");
+    juce::Thread::sleep(250);
+    juce::Timer::callPendingTimersSynchronously();
+    verify("Empty");
+}
 
 void startupRace() {
     for(bool malformed:{false,true}) {
@@ -635,7 +670,10 @@ void pcmCardConfiguration(const char* directory,const char* card08,const char* c
     view=settled(missing);
     check(view.loaded && view.boot->cardSense.presentSlots==4 && !view.cards[1].mounted &&
           view.cards[1].number==8 && view.cards[1].path==path,"A missing card keeps its slot reference and remaining cards working");
-    check(missing.session.requestCard(1,card08) && settled(missing).cards[1].mounted,
+    const auto fingerprint = view.cards[1].sha256;
+    check(missing.session.requestCard(1,card09,fingerprint) && settled(missing).cardChange.failed() &&
+          missing.session.cardSlots()[1].path == path, "Relinking rejects the wrong image without losing the reference");
+    check(missing.session.requestCard(1,card08,fingerprint) && settled(missing).cards[1].mounted,
           "Choosing the original file restores the unavailable card");
 }
 // A worker may be finishing an idle render after the restart.
@@ -1062,6 +1100,10 @@ int main(int argc,char** argv) {
             testAuDirectInput({},argv[2],argv[3]);
             return 0;
         }
+        if (argc == 3 && std::string(argv[1]) == "--compatibility") {
+            testStateCompatibility(argv[2]);
+            return 0;
+        }
         if(argc==2 && std::string(argv[1])=="--default-store") {
             testDefaultStore();
             return 0;
@@ -1078,6 +1120,10 @@ int main(int argc,char** argv) {
             pausedPanel(argv[2]);
             return 0;
         }
+        if(argc==2 && std::string(argv[1])=="--first-config") {
+            firstConfigDuringStartup();
+            return 0;
+        }
         if(argc==2 && std::string(argv[1])=="--synthetic-worker") {
             transportChecks();
             recoveryAdvice();
@@ -1086,6 +1132,7 @@ int main(int argc,char** argv) {
             testAuDirectInput(syntheticRomHooks(),nullptr,nullptr);
             hostResumesDuringIdleReset();
             overlappingProjectRestores();
+            firstConfigDuringStartup();
             startupRace();
             std::cout<<"PASS: "<<checks<<" synthetic worker race and restore checks\n";
             return 0;

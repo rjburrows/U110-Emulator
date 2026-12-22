@@ -41,6 +41,8 @@ class U110Processor final : public juce::AudioProcessor {
     bool resumeOnLaunch() const;
     bool setResumeOnLaunch(bool);
     void loadStateFile(const juce::File&);
+    int lcdContrast() const;
+    bool saveContrast(int);
     unsigned editorZoom = 100; // Message-thread view preference for this instance.
     MidiActivity midiActivity;
     LoaderSession session;

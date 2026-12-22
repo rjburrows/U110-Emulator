@@ -56,3 +56,11 @@ after downloading. Check installation, upgrade, removal, duplicate plug-ins and
 DAW recall on clean machines. The workflow has no Developer ID, notarization or
 Authenticode credentials. Compilation alone does not establish host support.
 See [validation status](release-readiness.md).
+
+## Checks before packaging
+
+The pending workflow requires historical recall, stable plug-in identity, the remaining public tests and [pluginval](https://github.com/Tracktion/pluginval/blob/develop/docs/Command%20line%20options.md) VST3 validation at level 5 with GUI tests excluded. macOS also registers a copy of the candidate AU on the disposable runner for auval. Verify the local ROM-dependent [performance and playback checks](processor-performance.md#private-release-checks) separately.
+
+The workflow compares the final ZIP manifest and revision with the build. It expands the macOS package and checks the component payloads. On the disposable Windows runner it installs the full package to a temporary app folder and the standard VST3 folder, then compares the installed files with the ZIP. These jobs do not publish a release.
+
+Actions use full commit references. Review weekly Dependabot proposals against upstream tags and their release notes. The JUCE checkout and the two platform-specific pluginval archive hashes are separate manual pins. Review these when upgrading and verify both architectures and Windows before accepting new baselines.

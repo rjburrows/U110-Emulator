@@ -94,6 +94,7 @@ void transportChecks() {
 void endurance(const char* folder, int rounds) {
     check(rounds > 0 && rounds <= 10000, "Invalid endurance duration");
     const auto baseline = performance::residentMiB();
+    double warmed = -1;
     for (int pass = 0; pass < rounds; ++pass) {
         U110Processor p;
         check(p.session.request(folder) && settled(p).loaded, "Endurance load");
@@ -139,6 +140,10 @@ void endurance(const char* folder, int rounds) {
             check(settled(p).loaded, "Restore between device changes");
         }
         check(!p.diagnostics.deferredOverflows && !p.diagnostics.bufferGrowths, "No queue or buffer failures");
+        const double rss = performance::residentMiB();
+        if (pass == 2) warmed = rss;
+        if (pass > 2 && warmed >= 0 && rss >= 0)
+            check(rss - warmed < 32., "Resident memory grew by 32 MiB after warm-up");
         std::cout << "cycle " << pass+1 << " RSS change MiB " << performance::residentMiB()-baseline << std::endl;
     }
 }

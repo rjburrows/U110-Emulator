@@ -10,6 +10,8 @@ This preview is for personal exploration and demonstration. Roland Corporation h
 
 [User guide](docs/user-guide.md) · [Preview notes](docs/preview-notes.md) · [Troubleshooting](docs/troubleshooting.md) · [Documentation](docs/README.md)
 
+See [unreleased changes](docs/release-history.md#unreleased) for features being tested ahead of the next preview. The download links point to the published build.
+
 ## Availability
 
 | Platform | Standalone | AU | VST3 |
@@ -61,7 +63,7 @@ I developed this emulator with AI coding assistance from Codex. My background is
 
 ## Development
 
-[Documentation](docs/README.md) · [Test results](docs/release-readiness.md) · [Build and test](#build-and-test) · [Installer workflow](docs/packaging.md) · [Development history](docs/release-history.md)
+[Documentation](docs/README.md) · [Saved-state compatibility](docs/state-compatibility.md) · [Test results](docs/release-readiness.md) · [Build and test](#build-and-test) · [Installer workflow](docs/packaging.md) · [Development history](docs/release-history.md)
 
 Please read [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) before submitting a report. Keep ROMs, sound banks, personal projects and saved memory private.
 
