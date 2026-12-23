@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2022]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -94,12 +94,21 @@ jobs:
   collect:
     name: Collect both platforms
     needs: package
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: U110Emulator-*
           merge-multiple: true
+          path: installers
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: U110Emulator-Windows
+          github-token: ${{ github.token }}
+          run-id: 51217855744
           path: installers
       - name: Verify complete download and checksums
         shell: python
