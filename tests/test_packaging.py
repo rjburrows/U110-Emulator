@@ -22,6 +22,14 @@ class ReleaseChecks(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
+    def test_public_versions(self):
+        for tag in ("v0.0.39", "0.0.39", "v0.0.39-r2", "0.0.39-r12"):
+            with self.assertRaisesRegex(ValueError, "Increment"):
+                release.check_release_version("0.0.39", ["v0.0.38", tag])
+        release.check_release_version("0.0.39", ["v0.0.390", "v0.0.38-r2", "0x0x39", "old-v0.0.39"])
+        workflow = (release.REPO / ".github/workflows/package.yml").read_text()
+        self.assertIn("fetch-depth: 0", workflow.split("repository: juce-framework")[0])
+
     def test_payload_filter(self):
         self.assertGreaterEqual(len(release.rom_digests()), 8)
         for name in ("state.defaultstate", "image.BIN", "song.mid", "bank.syx",
@@ -70,7 +78,13 @@ class ReleaseChecks(unittest.TestCase):
         app_id = spec.split("AppId={{")[1].split("}")[0]
         self.assertEqual(str(uuid.UUID(app_id)), "93155e31-05a9-47cd-b4b6-00d1bc23e177")
         self.assertIn("AppName=" + release.PRODUCT, spec)
-        self.assertIn("AppPublisher=MIDI Vintage", spec)
+        for setting in (r"AppId={{93155E31-05A9-47CD-B4B6-00D1BC23E177}",
+                        r"DefaultDirName={autopf}\U-110 Emulator", "AppVersion={#ReleaseVersion}",
+                        "UninstallDisplayName=U-110 Emulator", "AppPublisher=MIDI Vintage",
+                        r'DestDir: "{code:Vst3Path}\U-110 Emulator.vst3"'):
+            self.assertIn(setting, spec)
+        self.assertIn(r"GetPreviousData('Vst3Path', ExpandConstant('{commoncf64}\VST3'))", spec)
+        self.assertIn("SetPreviousData(PreviousDataKey, 'Vst3Path'", spec)
         self.assertIn("U110-LICENSE.txt", spec)
         self.assertIn(r'{app}\Documentation\Installation.md', spec)
         self.assertIn(r'{group}\Uninstall U-110 Emulator', spec)
@@ -84,9 +98,19 @@ class ReleaseChecks(unittest.TestCase):
 
         def capture(*args):
             if args[:2] == ("pkgbuild", "--analyze"):
-                args[-1].write_bytes(plistlib.dumps([]))
+                args[-1].write_bytes(plistlib.dumps([{"BundleIsRelocatable": True}]))
             elif args[0] == "pkgbuild":
-                self.assertTrue(args[args.index("--identifier") + 1].startswith("org.midivintage.u110emulator."))
+                component = args[-1].stem
+                dest = {"Standalone": "Applications", "AU": "Library/Audio/Plug-Ins/Components",
+                        "VST3": "Library/Audio/Plug-Ins/VST3",
+                        "Documentation": "Library/Application Support/U110Emulator"}[component]
+                self.assertTrue((args[args.index("--root")+1] / dest).is_dir())
+                self.assertEqual(args[args.index("--identifier")+1], "org.midivintage.u110emulator."+component.lower())
+                self.assertEqual(args[args.index("--version")+1], "1.2.3")
+                self.assertEqual(args[args.index("--install-location")+1], "/")
+                entry, = plistlib.loads(args[args.index("--component-plist")+1].read_bytes())
+                self.assertFalse(entry["BundleIsRelocatable"])
+                self.assertEqual(entry["BundleOverwriteAction"], "upgrade")
             else:
                 self.assertEqual(args[0], "productbuild")
 

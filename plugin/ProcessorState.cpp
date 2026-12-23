@@ -79,11 +79,45 @@ void U110Processor::restoreState(const void* data, int size, const juce::String&
         session.rejectProject("Invalid ROM location.", std::move(original));
     }
 }
-namespace u110 {
-bool canSaveResume(juce::AudioProcessor& processor) {
-    return !static_cast<U110Processor&>(processor).session.unresolvedProject();
+bool U110Processor::resumeEligible() {
+    const auto state = session.editorStatus(false);
+    if (wrapperType != wrapperType_Standalone || !resumeOnLaunch() || state.busy || !state.loaded ||
+        state.unresolved || state.restoringState || session.audioFault() ||
+        nativeSysex.inputFailed() || nativeSysex.interruption() || nativeSysex.inputInFlight())
+        return false;
+    for (const auto& card : session.cardSlots())
+        if (!card.path.empty() && !card.mounted)
+            return false;
+    // Called only by the standalone settings writer. Wait for the current
+    // slice instead of losing a healthy resume save to transient contention.
+    const juce::ScopedLock lock(nativeLock);
+    return !sysexRemaining && !replayTicket && !nativeSysex.inputInFlight();
 }
 
+bool U110Processor::saveResume(juce::PropertySet& settings) {
+    const auto revision = session.editorRevision();
+    const auto submitted = diagnostics.submitted.load();
+    if (!resumeEligible())
+        return false;
+    juce::MemoryBlock data;
+    getStateInformation(data);
+    u110::ProjectState decoded;
+    std::string error;
+    if (!data.getSize() || data.getSize() > u110::projectStateLimit ||
+        !u110::decodeProjectState(data.getData(), int(data.getSize()), decoded, error) || !decoded.memory)
+        return false;
+    const auto encoded = data.toBase64Encoding();
+    if (encoded.isEmpty() || !resumeEligible() || revision != session.editorRevision() ||
+        submitted != diagnostics.submitted.load())
+        return false;
+    settings.setValue("filterState", encoded);
+    return true;
+}
+
+namespace u110 {
+bool saveResume(juce::AudioProcessor& processor, juce::PropertySet& settings) {
+    return static_cast<U110Processor&>(processor).saveResume(settings);
+}
 void restoreResume(juce::AudioProcessor& processor, const juce::String& encoded) {
     if (encoded.isEmpty())
         return;

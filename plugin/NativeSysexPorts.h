@@ -44,6 +44,15 @@ class NativeSysexPorts {
     unsigned filePacketsDelivered() const noexcept;
     bool fileReplayActive() const;
     void audioGeneration(std::uint64_t) noexcept;
+    bool inputInFlight() const noexcept;
+    void setSettling(bool value) noexcept { settling.store(value, std::memory_order_release); }
+    bool inputFailed() const noexcept;
+    void markInterrupted() noexcept { interruptions.fetch_add(1); }
+    std::uint64_t interruption() const noexcept {
+        const auto ticket = interruptions.load();
+        return ticket == acknowledged.load() ? 0 : ticket;
+    }
+    bool acknowledge(std::uint64_t ticket) noexcept;
     bool hasPendingInput() const noexcept;
     void finishReplay(std::uint64_t ticket) noexcept;
     bool popInput(Packet&) noexcept;
@@ -60,6 +69,8 @@ class NativeSysexPorts {
     void inputRejected() noexcept;
 
   private:
+    std::atomic<bool> settling{false};
+    std::atomic<std::uint64_t> interruptions{0}, acknowledged{0};
     struct Impl;
     std::unique_ptr<Impl> impl;
 };

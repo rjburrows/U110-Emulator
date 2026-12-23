@@ -213,7 +213,42 @@ void testUserDefaults(const char* directory, const juce::File& previews) {
     standalone->setStateInformation(previous.getData(), int(previous.getSize()));
     expect(*standalone, .75f, "P-01:");
     requireDefault(status(*standalone).contains("Loaded Previous state from "), "Resume date");
+    juce::PropertySet settings;
+    startAudio(*standalone,audio,midi);
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(standalone->createEditor());
+        standalone->session.reportError("PRIVATE_ERROR /Users/example/ROM");
+        standalone->nativeSysex.configure({}, "PRIVATE_PORT");
+        dynamic_cast<juce::TextButton*>(editor->findChildWithID("menu.tools"))->onClick();
+        const auto& report = dynamic_cast<U110Editor&>(*editor).diagnosticReport();
+        requireDefault(report.contains("48000 Hz") && report.contains("Standalone") &&
+                       report.contains("Late blocks") && report.contains("Safe pacing") &&
+                       !report.contains("PRIVATE_") && !report.contains("/Users/") &&
+                       !report.contains(box.root.getFullPathName()), "Diagnostics privacy and audio metadata");
+    }
+    requireDefault(standalone->saveResume(settings), "Healthy standalone saves resume");
+    const auto originalResume = settings.getValue("filterState");
+    requireDefault(originalResume.isNotEmpty() && !au->saveResume(settings), "DAW owns its own state");
+    auto& ports = standalone->nativeSysex;
+    const std::uint8_t frame[]{0xf0,0x7e,0xf7};
+    requireDefault(ports.hostInput(frame,sizeof(frame)) && !standalone->saveResume(settings),
+                   "Queued SysEx must block resume");
+    ports.resetInput();
+    const auto ticket = ports.interruption();
+    ports.markInterrupted();
+    requireDefault(ticket && !ports.acknowledge(ticket) && !standalone->saveResume(settings) &&
+                   originalResume == settings.getValue("filterState"), "Interrupted resume and stale confirmation");
+    for (int i=0;i<4;++i) standalone->processBlock(audio,midi);
+    requireDefault(ports.acknowledge(ports.interruption()) && standalone->saveResume(settings),
+                   "Reviewed state can be saved again");
+    ports.setSettling(true);
+    ports.resetInput();
+    requireDefault(!standalone->saveResume(settings) && !ports.acknowledge(ports.interruption()),
+                   "Reset during wire pacing cannot authorize a partial save");
+    ports.setSettling(false);
+    requireDefault(ports.acknowledge(ports.interruption()), "Acknowledge only after settling");
     requireDefault(p.setResumeOnLaunch(false), "Persist launch mode");
+    requireDefault(!standalone->saveResume(settings), "Starting with defaults protects previous resume");
     auto fresh = create(box, Host::wrapperType_Standalone);
     fresh->setStateInformation(previous.getData(), int(previous.getSize()));
     expect(*fresh, .55f, "P-02:");

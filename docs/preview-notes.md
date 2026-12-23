@@ -4,6 +4,10 @@
 
 ## What changed in 0.0.39
 
+This preview follows 0.0.38. Check the Git revision in Tools when comparing builds.
+
+Unavailable or faulted firmware no longer spends idle time trying to service queued input. When a SysEx transfer is interrupted, Standalone protects the last good resume entry. Stop the sender, reset input if needed, resend the complete transfer and verify the bank before selecting **SysEx → Resume auto-save**.
+
 If a project cannot find its ROMs or cards, use **Config → Locate Missing Files**. Failed restores preserve saved project and standalone resume data. **Tools → Check Patch Cards** lists stored patches that depend on unavailable libraries.
 
 All four PCM slots stay accessible when you open Config during startup. Wait for the ROMs to finish loading before inserting or removing a card. Config also includes an LCD contrast setting.
@@ -11,6 +15,8 @@ All four PCM slots stay accessible when you open Config during startup. Wait for
 **Tools → About** shows build and licence information. Copied diagnostics omit local paths, port names and free-form status messages. See the [compatibility checks](state-compatibility.md) and [release history](release-history.md).
 
 ## Platforms and testing
+
+The table includes historical checks. See [release readiness](release-readiness.md) for open validation work.
 
 | Platform | Formats | Validation |
 | --- | --- | --- |

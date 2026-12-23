@@ -274,6 +274,7 @@ void runNativePortTests(const char* directory,const char* factoryDump){
             std::lock_guard<std::mutex> lock(backend->mutex);
             check(backend->active && backend->callback, "Reset has reopened the direct input");
             backend->callback->handlePartialSysexMessage(nullptr, message, 3, 0);
+            check(ports.inputInFlight(), "Partial direct SysEx blocks resume before F7");
             backend->callback->handleIncomingMidiMessage(nullptr, juce::MidiMessage::midiClock());
         }
         const auto end = Clock::now() + std::chrono::seconds(7);
@@ -281,8 +282,11 @@ void runNativePortTests(const char* directory,const char* factoryDump){
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         check(ports.view().message.find("timed out") != std::string::npos,
               "Partial direct input expires without F7 despite interleaved clock");
+        const auto previous = ports.interruption();
         ports.resetInput();
         until([&]{return !ports.view().inputError && ports.view().inputOpen;}, "Timeout reset");
+        check(ports.interruption() && ports.interruption() != previous && !ports.acknowledge(previous),
+              "Timeout interruption survives reset and invalidates earlier confirmation");
     }
     // Wait for the new epoch before accepting another transfer.
     std::this_thread::sleep_for(std::chrono::milliseconds(30));check(!ports.popInput(packet) && ports.hostInput(message,5) && ports.popInput(packet),"Reset drops previous transfer and accepts a new complete frame");check(ports.view().outputOpen,"Input reset retains output route");

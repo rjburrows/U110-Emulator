@@ -1,4 +1,4 @@
-execute_process(COMMAND git describe --always --dirty --abbrev=12
+execute_process(COMMAND git describe --always --dirty --abbrev=12 "--exclude=*"
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE build_id OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if(NOT build_id MATCHES "^[0-9a-f]+(-dirty)?$")
   set(build_id "source")

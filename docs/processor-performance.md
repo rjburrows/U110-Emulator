@@ -44,6 +44,47 @@ Two preallocated JUCE buffers hold outgoing SysEx. The idle worker replenishes r
 
 **Tools** reports lifetime counters for the instance. Stale batches indicate firmware replacement. Buffer waits indicate delayed delivery. Buffer growth indicates an unexpected change in backing storage. An input overflow discards the batch and requests Panic to release lost notes. If a SysEx transfer was interrupted, stop the sender, choose **Reset input** and resend the whole transfer.
 
+## Local stability measurements
+
+These are synthetic Release measurements from Apple Silicon with private ROMs and closed editors. The U-110 development build is `3dbf52d1fbf3`. The comparison used an arm64 build whose source tree matched v0.0.38. CPU is total process time as a percentage of one core. RSS is the increase for the whole test process, including shared caches. Neither is a prediction of how Logic schedules tracks.
+
+### Matched playback comparison
+
+Four alternating trials per build used six parts, eight outputs, 48 kHz, 128 frames and 1,024 sequential batches per trial. The 10% relative CPU regression check passed. Late batches measure wall time across all instances, including scheduling delays.
+
+| Instances | 0.0.38 CPU | Local CPU | Local RSS MiB | Late batches 0.0.38 / local |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.81% | 2.71% | 13.42 | 0 / 0 |
+| 4 | 10.91% | 10.78% | 15.05 | 1 / 0 |
+| 8 | 20.91% | 21.12% | 17.17 | 0 / 7 |
+| 16 | 44.12% | 43.84% | 21.83 | 2 / 1 |
+
+### Buffer and suspension sweep
+
+Separate 512-batch playback runs used the same six-part setup. Each suspended stereo probe waited two seconds before measuring 500 ms of quiet, a panel tap or Audition. The final three CPU columns are medians across buffer sizes. Workload and scheduling varied considerably.
+
+| Instances | 32 | 64 | 128 | 256 | Quiet | Panel | Audition |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.65% | 2.60% | 2.65% | 2.66% | 0.005% | 7.07% | 8.06% |
+| 4 | 10.11% | 9.92% | 10.30% | 10.30% | 0.006% | 22.65% | 23.83% |
+| 8 | 22.43% | 19.89% | 20.25% | 27.93% | 0.005% | 43.28% | 45.37% |
+| 16 | 52.01% | 55.50% | 58.39% | 62.28% | 0.007% | 80.94% | 87.36% |
+
+Playback missed 0, 0, 4 and 196 of 2,048 deadlines respectively. At 16 instances the four sizes recorded 39, 56, 40 and 61 misses. Across 48 restart probes, five first batches ran late and ten had at least one lock deferral. Every deferred probe acquired the engine by the next scheduled callback. Median time to complete a batch without deferral was 0.24, 0.52, 1.17 and 2.69 ms respectively, including the callback interval on retries. The maximum was 10.69 ms. This measures callback recovery, not audible onset.
+
+```sh
+for n in 1 4 8 16; do
+  for frames in 32 64 128 256; do
+    "$test_app" --benchmark "$rom_folder" "$n" 48000 "$frames" 6 8 closed 512
+    "$test_app" --idle-benchmark "$rom_folder" "$n" 48000 "$frames" 0 2 closed 1
+  done
+done
+```
+
+Two more alternating trials at 16 instances paired the reference and local builds at each size. The reference missed 356 of 4,096 batches (102, 128, 76 and 50 by increasing size). The local build missed 330 (147, 36, 83 and 64). Both showed substantial variation. The 32-frame result in particular warrants retesting on an otherwise quiet machine and inside the DAW. Do not infer a safe instance count from average CPU.
+
+IDLE columns are instance count, frames, activity, CPU percentage, first batch microseconds, deadline miss, deferred instance count and recovery microseconds. A recovery value of -1 means the retry also deferred.
+
 ## Private release checks
 
 Build the candidate and the previous public tag in separate Release directories. Use the same native architecture, compiler and JUCE revision. Set `previous` to the previous tag's U110ShellTest executable. The following command alternates build order and fails if any instance count exceeds the previous median CPU by more than 10% relative. The threshold is an initial engineering choice. Check for a loaded machine or thermal changes and investigate the complete results before accepting a regression.
@@ -54,7 +95,7 @@ python3 tools/performance_gate.py comparison.csv
 "$test_app" --endurance "$rom_folder" 30
 ```
 
-Two local comparisons on Apple Silicon used 48 kHz, 128 frames, six parts, eight channels, closed editors and 1,024 batches per trial. Each value is the median of four trials, in percent of one core. RSS is the median increase for the entire candidate process in the second comparison.
+Two historical comparisons before the current stability changes on Apple Silicon used 48 kHz, 128 frames, six parts, eight channels, closed editors and 1,024 batches per trial. Each value is the median of four trials, in percent of one core. RSS is the median increase for the entire candidate process in the second comparison.
 
 | Instances | 0.0.38 first | Candidate first | 0.0.38 second | Candidate second | RSS increase |
 | ---: | ---: | ---: | ---: | ---: | ---: |

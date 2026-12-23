@@ -325,6 +325,7 @@ struct NativeSysexPorts::Impl final : juce::MidiInputCallback {
     }
     void stopAcceptingInput() {
         accepting.store(false);
+        completedReplay.store(replayId.load());
         inputEpoch.fetch_add(1); // Invalidate queued input and file replay.
     }
     void refillReplayQueue(std::string& message) {
@@ -586,6 +587,8 @@ void NativeSysexPorts::configure(const juce::String& in, const juce::String& out
         std::lock_guard<std::mutex> lock(impl->mutex);
         impl->directSelected.store(in.isNotEmpty(), std::memory_order_release);
         impl->wantedIn = in;
+        if (inputInFlight() || impl->inputFailed())
+            markInterrupted();
         impl->wantedOut = out;
         impl->changed = true;
         ++impl->configuration;
@@ -602,6 +605,8 @@ void NativeSysexPorts::configure(const juce::String& in, const juce::String& out
 void NativeSysexPorts::resetInput() {
     {
         std::lock_guard<std::mutex> lock(impl->mutex);
+        if (inputInFlight() || impl->inputFailed())
+            markInterrupted();
         impl->reset = true;
         impl->state.inputOpen = false;
         impl->stopAcceptingInput();
@@ -623,6 +628,10 @@ NativeSysexPorts::View NativeSysexPorts::view() const {
 void NativeSysexPorts::audioGeneration(std::uint64_t value) noexcept {
     if (impl->generation.load(std::memory_order_relaxed) == value)
         return;
+    if (inputInFlight())
+        markInterrupted();
+    setSettling(false);
+    impl->completedReplay.store(impl->replayId.load());
     impl->generation.store(0, std::memory_order_release);
     impl->assemblingSize = 0;
     impl->epoch.fetch_add(1, std::memory_order_acq_rel);
@@ -630,6 +639,17 @@ void NativeSysexPorts::audioGeneration(std::uint64_t value) noexcept {
     impl->directInput.discardPending();
     impl->generation.store(value, std::memory_order_release);
     impl->wake.signal();
+}
+bool NativeSysexPorts::inputFailed() const noexcept { return impl->inputFailed(); }
+bool NativeSysexPorts::inputInFlight() const noexcept {
+    return settling.load(std::memory_order_acquire) || impl->partialDeadline.load() || hasPendingInput() ||
+           impl->completedReplay.load() != impl->replayId.load();
+}
+bool NativeSysexPorts::acknowledge(std::uint64_t ticket) noexcept {
+    if (!ticket || ticket != interruption() || inputFailed() || inputInFlight())
+        return false;
+    auto previous = acknowledged.load();
+    return previous < ticket && acknowledged.compare_exchange_strong(previous, ticket);
 }
 bool NativeSysexPorts::hasPendingInput() const noexcept {
     if (!impl->generation.load(std::memory_order_acquire))

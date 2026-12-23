@@ -8,6 +8,7 @@ class U110Editor final : public juce::AudioProcessorEditor, private juce::Timer 
     ~U110Editor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+    const juce::String& diagnosticReport() const noexcept { return supportReport; }
     static juce::String defaultQuestion(U110Processor::DefaultAction, bool exists);
     static constexpr int headerHeight = 54, closedHeight = 232, settingsHeight = 590;
 
@@ -46,7 +47,7 @@ class U110Editor final : public juce::AudioProcessorEditor, private juce::Timer 
     U110SettingsOverlay settings;
     juce::TextButton configMenu{"Config"}, sysexMenu{"SysEx"}, audition{"Audition"}, toolsMenu{"Tools"};
     juce::TextButton choose{"ROM folder..."}, cold{"Cold boot"}, warm{"Warm boot"}, refresh{"Refresh ports"},
-        resetInput{"Reset input"}, copyDiagnostics{"Copy diagnostics"};
+        resetInput{"Reset input"}, resumeSaving{"Resume auto-save"}, copyDiagnostics{"Copy diagnostics"};
     juce::TextButton loadSysex{"Load .syx"}, saveSysex{"Save .syx"}, clearCapture{"Clear capture"};
     juce::String sysexFileStatus;
     juce::Label status;
@@ -54,7 +55,7 @@ class U110Editor final : public juce::AudioProcessorEditor, private juce::Timer 
     std::uint64_t cardOperation = 0;
     double cardCheckUntil = 0, cardErrorUntil = 0;
     std::array<std::uint64_t, 4> lastPortCounts{};
-    std::array<std::uint64_t, 16> lastToolValues{};
+    std::array<std::uint64_t, 26> lastToolValues{};
     struct ConfigRevision {
         std::uint64_t revision = 0;
         bool choosing = false, receiving = false;

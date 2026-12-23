@@ -26,6 +26,6 @@ Try 256 samples first. For a faster response try 128 if playback stays clean. If
 | Restart while keeping sound memory | **Config → Warm boot** | Restarts the current firmware. Save a backup first if possible. |
 | Return to initialized memory | **Config → Cold boot** | Discards current unsaved edits. You will need to reload your bank. |
 
-Standalone normally resumes the previous session. To use the shared starting bank on each launch, select **On launch: Use startup default** in Config. See [startup priority and backups](startup-defaults.md).
+Standalone normally resumes the previous session. If firmware, media or an interrupted transfer prevents a safe save, the last good entry stays intact. Follow the [recovery steps](state-compatibility.md#standalone-automatic-saving) before quitting. To use the shared starting bank on each launch, select **On launch: Use startup default** in Config. See [startup priority and backups](startup-defaults.md).
 
 [User guide](user-guide.md) · [Documentation](README.md)

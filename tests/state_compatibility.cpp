@@ -157,8 +157,11 @@ void recovery(const juce::MemoryBlock& bank) {
             p->setStateInformation(future.getData(), int(future.getSize()));
         juce::MemoryBlock saved;
         p->getStateInformation(saved);
-        require(saved == future && !canSaveResume(*p), "Future state overwritten");
-        require(p->session.discardUnresolved(p->session.editorRevision()) && canSaveResume(*p),
+        require(saved == future && p->session.unresolvedProject(), "Future state overwritten");
+        const auto stale = p->session.editorRevision();
+        p->session.rejectProject("Newer recovery request", {});
+        require(!p->session.discardUnresolved(stale), "Delayed discard accepted a newer recovery");
+        require(p->session.discardUnresolved(p->session.editorRevision()) && !p->session.unresolvedProject(),
                 "Explicit discard failed");
     }
     // Reject damaged or renamed fields transactionally, even when the
@@ -181,21 +184,25 @@ void recovery(const juce::MemoryBlock& bank) {
     Processor::copyXmlToBinary(*xml, corrupt);
     const auto standalone = makeProcessor(Processor::wrapperType_Standalone);
     restoreResume(*standalone, corrupt.toBase64Encoding());
-    require(!canSaveResume(*standalone), "Bad RAM checksum accepted");
+    require(standalone->session.unresolvedProject(), "Bad RAM checksum accepted");
     const auto empty = makeProcessor(Processor::wrapperType_Standalone);
     restoreResume(*empty, {});
-    require(canSaveResume(*empty), "Clean start blocked");
+    require(!empty->session.unresolvedProject(), "Clean start blocked");
+    juce::PropertySet settings;
+    settings.setValue("filterState", "previous");
+    require(!empty->saveResume(settings) && settings.getValue("filterState") == "previous",
+            "Unavailable firmware overwrote previous session");
     for (const auto* invalid : {"999999999.A", "-1.A", "12.A", "bad"}) {
         const auto p = makeProcessor(Processor::wrapperType_Standalone);
         restoreResume(*p, invalid);
-        require(!canSaveResume(*p), "Damaged resume settings would be overwritten");
+        require(p->session.unresolvedProject(), "Damaged resume settings would be overwritten");
     }
     const auto p = makeProcessor(Processor::wrapperType_Standalone);
     restoreResume(*p, bank.toBase64Encoding());
     waitForRestore(*p);
     juce::MemoryBlock saved;
     p->getStateInformation(saved);
-    require(!canSaveResume(*p) && saved == bank, "Missing ROM lost resume data");
+    require(p->session.unresolvedProject() && saved == bank, "Missing ROM lost resume data");
 
     // A valid replacement clears recovery. A subsequent failed manual import
     // must leave the replacement usable, including its non-default volume.
@@ -203,12 +210,12 @@ void recovery(const juce::MemoryBlock& bank) {
     encodeProjectState({}, {}, .125f, nullptr, replacement);
     p->setStateInformation(replacement.getData(), int(replacement.getSize()));
     waitForRestore(*p);
-    require(canSaveResume(*p), "Valid replacement did not clear recovery");
+    require(!p->session.unresolvedProject(), "Valid replacement did not clear recovery");
     juce::TemporaryFile manual;
     require(manual.getFile().replaceWithData(corrupt.getData(), corrupt.getSize()), "Cannot stage import");
     p->loadStateFile(manual.getFile());
     p->getStateInformation(saved);
-    require(canSaveResume(*p) && juce::exactlyEqual(decode(saved).volume, .125f),
+    require(!p->session.unresolvedProject() && juce::exactlyEqual(decode(saved).volume, .125f),
             "Manual import failure replaced current state");
 
     const auto valid = makeProcessor(Processor::wrapperType_Standalone);
@@ -216,7 +223,7 @@ void recovery(const juce::MemoryBlock& bank) {
     waitForRestore(*valid);
     juce::MemoryBlock resumed;
     valid->getStateInformation(resumed);
-    require(canSaveResume(*valid) && juce::exactlyEqual(decode(resumed).volume, .125f),
+    require(!valid->session.unresolvedProject() && juce::exactlyEqual(decode(resumed).volume, .125f),
             "Automatic resume lost saved volume");
 }
 } // namespace

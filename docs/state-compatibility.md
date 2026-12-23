@@ -6,6 +6,12 @@ If a project cannot find its ROMs, select the folder containing the same firmwar
 
 When automatic resume fails, Standalone leaves the previous settings entry intact. For a failed DAW restore within the supported size limit, the plug-in returns the original bytes on subsequent saves. Resolve the failure or use **Config → Discard Unresolved State** to abandon recovery. After confirmation, future saves use the current sounds. Keep a separate backup before discarding. A failed manual import leaves its source file on disk.
 
+### Standalone automatic saving
+
+Standalone checks launch preferences, active firmware, missing media, faults, transfer status and recovery state before encoding and again before replacing the resume entry. It validates the encoded state and requires a memory image. Turning off automatic resume leaves the previous entry intact. DAW project saving remains under host control.
+
+After a failed or interrupted transfer, stop the sender, choose **SysEx → Reset input** if needed, then resend the entire bank. Verify the sounds and select **Resume auto-save** when offered. A newer interruption invalidates an earlier confirmation. The emulator cannot infer how many complete messages an external sender intended to send. Keep a backup even when no warning appears.
+
 DAW bus connections belong to the host. Firmware, external media, host routing and improvements in synthesis can affect playback. Archive an audio render if you need the exact mix later.
 
 ## Rules for maintainers

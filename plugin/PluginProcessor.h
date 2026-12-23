@@ -39,6 +39,7 @@ class U110Processor final : public juce::AudioProcessor {
                                const u110::startup::DefaultInfo* expected = nullptr,
                                u110::startup::DefaultInfo* updated = nullptr);
     bool resumeOnLaunch() const;
+    bool saveResume(juce::PropertySet&);
     bool setResumeOnLaunch(bool);
     void loadStateFile(const juce::File&);
     int lcdContrast() const;
@@ -58,6 +59,7 @@ class U110Processor final : public juce::AudioProcessor {
     std::atomic<unsigned> auxiliaryLayout{0};
 
   private:
+    bool resumeEligible();
     std::atomic<bool> audition{false};
     std::atomic<bool> firstStandaloneRestore{true};
     enum class RenderOwner { Host, IdleWorker };

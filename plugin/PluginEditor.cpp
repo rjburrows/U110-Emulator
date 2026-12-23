@@ -72,7 +72,7 @@ U110Editor::U110Editor(U110Processor& p)
         button.onClick = [this, slot] { showCardMenu(slot, cardButtons[slot]); };
     }
     for (auto* item : std::initializer_list<juce::Component*>{&portHeading, &input, &output, &safePacing,
-                                                              &sysexHelp, &refresh, &resetInput, &portStatus,
+                                                              &sysexHelp, &refresh, &resetInput, &resumeSaving, &portStatus,
                                                               &loadSysex, &saveSysex, &clearCapture})
         sysex.addAndMakeVisible(item);
     for (auto* item : std::initializer_list<juce::Component*>{&toolsHeading, &diagnostics, &copyDiagnostics})
@@ -170,6 +170,20 @@ U110Editor::U110Editor(U110Processor& p)
                       "replay the complete transfer.",
                       juce::dontSendNotification);
     refresh.onClick = [this] { refreshPorts(); };
+    resumeSaving.setComponentID("sysex.resumeSaving");
+    resumeSaving.onClick = [this] {
+        const auto ticket = loaderProcessor.nativeSysex.interruption();
+        const auto revision = loaderProcessor.session.editorRevision();
+        juce::Component::SafePointer<U110Editor> safe(this);
+        juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon,
+            "Resume automatic saving?",
+            "An interrupted transfer may have changed only part of a bank. Confirm only after "
+            "resending the full transfer or verifying the current sounds.",
+            "Resume saving", "Cancel", this, juce::ModalCallbackFunction::create([safe, ticket, revision](int ok) {
+                if (ok && safe && revision == safe->loaderProcessor.session.editorRevision())
+                    safe->loaderProcessor.nativeSysex.acknowledge(ticket);
+            }));
+    };
     resetInput.onClick = [this] { loaderProcessor.nativeSysex.resetInput(); };
     refreshPorts();
     input.onChange = [this] { selectPorts(); };
@@ -416,14 +430,14 @@ void U110Editor::refreshEditor(bool openingSettings) {
     if (!openingSettings && wasShown && !visible && revision == statusRevision && fault == lastFault &&
         !cardOperation && !choosing && !receivingFile)
         return;
-    const bool wasLoading = current.busy && !current.loaded;
+    const bool wasLoading = current.busy && !cardOperation;
     if (openingSettings || revision != statusRevision || fault != lastFault) {
         current = loaderProcessor.session.editorStatus(true);
         statusRevision = revision;
         lastFault = fault;
     }
     receivingFile = loaderProcessor.nativeSysex.fileReplayActive();
-    updateCardSlots(openingSettings || wasLoading != (current.busy && !current.loaded));
+    updateCardSlots(openingSettings || wasLoading != (current.busy && !cardOperation));
     const auto now = juce::Time::getMillisecondCounterHiRes();
     updateCardNotice(now);
     const bool panelEnabled = current.loaded && (!current.busy || cardOperation) && !fault;
@@ -486,11 +500,11 @@ void U110Editor::updateCardSlots(bool force) {
         const auto description = "Slot " + juce::String(slot + 1) + "   " + cardDescription(card);
         const auto tooltip = card.path.empty() ? description : description + "\n" + juce::String(card.path);
         panel.setCardSlot(slot, card.mounted ? cardNumber(card.number) : juce::String{}, tooltip);
-        const auto label = current.busy && !current.loaded
-                               ? "Slot " + juce::String(slot + 1) + "   Loading ROMs"
+        const auto label = current.busy && !cardOperation
+                               ? "Slot " + juce::String(slot + 1) + (current.loaded ? "   Loading" : "   Loading ROMs")
                                : description;
         cardButtons[slot].setButtonText(label);
-        cardButtons[slot].setTooltip(current.busy && !current.loaded ? label : tooltip);
+        cardButtons[slot].setTooltip(current.busy && !cardOperation ? label : tooltip);
     }
 }
 
@@ -556,6 +570,10 @@ void U110Editor::updateSysEx(int fault) {
     const bool captureFull = loaderProcessor.nativeSysex.captureFull();
     loadSysex.setEnabled(current.loaded && !current.busy && !fault && !ports.inputError && !choosing &&
                          !receivingFile);
+    const bool interrupted = loaderProcessor.wrapperType == juce::AudioProcessor::wrapperType_Standalone &&
+                             loaderProcessor.nativeSysex.interruption();
+    resumeSaving.setVisible(interrupted);
+    resumeSaving.setEnabled(!current.busy && !ports.inputError && !loaderProcessor.nativeSysex.inputInFlight());
     saveSysex.setEnabled(captured > 0 && !captureFull && !choosing);
     clearCapture.setEnabled(!choosing);
     const std::array<std::uint64_t, 4> counts{ports.received, ports.sent,
@@ -575,6 +593,8 @@ void U110Editor::updateSysEx(int fault) {
         settings.setMessage(juce::String::fromUTF8(ports.message.c_str()));
     else if (receivingFile)
         settings.setMessage("Receiving SysEx…");
+    else if (interrupted)
+        settings.setMessage("Auto-save paused. Resend the complete transfer, then choose Resume auto-save.");
     else if (sysexFileStatus.isNotEmpty())
         settings.setMessage(sysexFileStatus);
     else
@@ -592,7 +612,16 @@ void U110Editor::updateTools(int fault) {
     const auto stale = stats.staleBatches.load();
     const auto waits = stats.storageWaits.load();
     const auto growths = stats.bufferGrowths.load();
-    const std::array<std::uint64_t, 16> values{current.loaded, sysexOverflows, stale, waits, growths,
+    const auto& sysex = loaderProcessor.nativeSysex;
+    const auto captured = sysex.capturedSize();
+    const auto late = stats.lateBlocks.load();
+    const auto rate = stats.rateHz.load();
+    const auto frames = stats.blockSize.load();
+    const auto submitted = stats.submitted.load();
+    const auto interruption = sysex.interruption();
+    const std::array<std::uint64_t, 26> values{rate, frames, late, submitted, captured, interruption,
+                                               sysex.safePacing(), ports.inputOpen, ports.inputError, receivingFile,
+                                               current.loaded, sysexOverflows, stale, waits, growths,
                                                std::uint64_t(fault),
                                                dry,
                                                ports.received,
@@ -637,24 +666,46 @@ void U110Editor::updateTools(int fault) {
     for (unsigned i = 0; i < displayedCards.size(); ++i) {
         const auto& card = displayedCards[i];
         if (!card.path.empty())
-            cardInfo += "\nSlot " + juce::String(i + 1) + ": " + cardNumber(card.number) + " | " + card.layout();
+            cardInfo += "\nSlot " + juce::String(i + 1) + ": " + cardNumber(card.number) + " | " +
+                        (card.mounted ? card.layout() : "unavailable - Config > Locate Missing Files");
     }
     // Keep paths, device names, raw error strings and project data out of clipboard reports.
     const auto revision = loaderProcessor.session.firmwareSelection().firmwareVersion;
+    static const juce::String host = juce::PluginHostType().getHostDescription();
+   #if JUCE_ARM
+    constexpr auto architecture = "arm64";
+   #else
+    constexpr auto architecture = "x86_64";
+   #endif
+    const auto hostName = loaderProcessor.wrapperType == juce::AudioProcessor::wrapperType_Standalone
+                              ? juce::String("Standalone")
+                              : host + " / " + juce::AudioProcessor::getWrapperTypeDescription(loaderProcessor.wrapperType);
     supportReport = juce::String("U-110 Emulator ") + JucePlugin_VersionString + " (" U110_BUILD_ID ") | " +
-        juce::SystemStats::getOperatingSystemName() + " | " +
-        juce::AudioProcessor::getWrapperTypeDescription(loaderProcessor.wrapperType) +
+        juce::SystemStats::getOperatingSystemName() + " " + architecture + " | " + hostName +
+        "\nAudio " + juce::String(rate) + " Hz | Max block " + juce::String(frames) +
+        " | Late blocks " + juce::String(late) + " | Lock deferrals " + juce::String(deferred) +
         "\nFirmware " + (u110::supportedFirmware(revision) ? juce::String(revision) : "unavailable") +
         " | Fault " + juce::String(fault) + " | Loader " + juce::String(int(current.failure)) +
+        (current.loaded ? " | ROMs loaded" : " | ROMs unavailable - Config > Locate Missing Files") +
+        (current.unresolved ? " | Recovery pending" : "") +
         "\nOutput " + outputSummary + " | " + routing +
         "\nDeferred " + juce::String(deferred) + " | Stale " + juce::String(stale) +
         " | Overflows " + juce::String(overflows) + " | Buffer waits/growth " +
         juce::String(waits) + "/" + juce::String(growths) +
         "\nSysEx received/sent/dropped " + juce::String(juce::int64(ports.received)) + "/" +
-        juce::String(juce::int64(ports.sent)) + "/" + juce::String(audioDrops) + cardInfo;
+        juce::String(juce::int64(ports.sent)) + "/" + juce::String(audioDrops) +
+        " | Submitted " + juce::String(submitted) + " | Captured bytes " + juce::String(juce::int64(captured)) +
+        "\nDirect input " + (ports.inputOpen ? "open" : "off") +
+        " | Safe pacing " + (sysex.safePacing() ? "on" : "off") +
+        (ports.inputError ? " | Stop sender, reset input and resend" : "") +
+        (receivingFile ? " | Receiving file" : "") +
+        (interruption ? " | Interrupted transfer - verify bank before saving" : "") +
+        (overflows ? "\nMIDI overflow - reduce input density and replay" : "") + cardInfo;
     mediaReport.setEnabled(current.loaded && !current.busy && !current.unresolved);
+    diagnostics.setTooltip(supportReport);
     diagnostics.setText(
-        juce::String("U-110 Emulator ") + JucePlugin_VersionString + "\nNative U-110 firmware | " +
+        juce::String("U-110 Emulator ") + JucePlugin_VersionString + " (" U110_BUILD_ID ") | " +
+            juce::String(rate) + " Hz | " + juce::String(frames) + " frames | Late " + juce::String(late) + "\nNative U-110 firmware | " +
             (current.loaded ? "ROMs loaded" : "ROMs not loaded") +
             "\nAudio fault: " + u110::faultDescription(static_cast<u110::AudioFault>(fault)) + detail +
             "\nOutput: " + outputSummary + "\nDry buses: " + routing +
@@ -663,7 +714,7 @@ void U110Editor::updateTools(int fault) {
             ") | Buffer waits/growth: " + juce::String(waits) + "/" + juce::String(growths) +
             "\nDirect SysEx packets received: " + juce::String(juce::int64(ports.received)) +
             "\nFirmware SysEx packets sent: " + juce::String(juce::int64(ports.sent)) +
-            "\nHost SysEx frames dropped: " + juce::String(audioDrops) + cardInfo,
+            "\nHost SysEx frames dropped: " + juce::String(audioDrops) + " | Submitted: " + juce::String(submitted) + (interruption ? " | Interrupted" : "") + cardInfo,
         juce::dontSendNotification);
 }
 void U110Editor::updateStatus(int fault) {
@@ -753,6 +804,7 @@ void U110Editor::resized() {
     sysexHelp.setBounds(0, 148, 692, 62);
     refresh.setBounds(0, 220, 160, 32);
     resetInput.setBounds(176, 220, 160, 32);
+    resumeSaving.setBounds(526, 264, 166, 30);
     loadSysex.setBounds(0, 264, 160, 30);
     saveSysex.setBounds(176, 264, 160, 30);
     clearCapture.setBounds(352, 264, 160, 30);

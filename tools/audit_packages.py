@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 
 from package_release import audit_tree, rom_digests
 
@@ -44,10 +45,33 @@ def verify_zip(path, commit):
         return hashes
 
 
+def verify_receipt(info, category, version):
+    bundle_id = "org.midivintage.u110emulator"
+    if (info.get("identifier") != bundle_id + "." + category.lower() or
+            info.get("version") != version or info.get("install-location") != "/" or
+            info.get("relocatable") != "false" or info.find("relocate/bundle") is not None):
+        raise ValueError(f"Unexpected {category} installer receipt")
+    if category == "Documentation":
+        return
+    suffix = {"Standalone": "app", "AU": "component", "VST3": "vst3"}[category]
+    path = f"./{DESTINATIONS[category]}/U-110 Emulator.{suffix}"
+    bundle = info.find("bundle")
+    if (bundle is None or bundle.get("path") != path or bundle.get("id") != bundle_id or
+            bundle.get("CFBundleShortVersionString") != version or bundle.get("CFBundleVersion") != version or
+            info.find(f"upgrade-bundle/bundle[@id='{bundle_id}']") is None):
+        raise ValueError(f"Unexpected {category} bundle upgrade metadata")
+
+
 def verify_mac(pkg, expected):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "expanded"
         subprocess.run(["pkgutil", "--expand-full", pkg, root], check=True)
+        version = re.fullmatch(r"U110Emulator-(\d+\.\d+\.\d+)-macOS-universal", pkg.stem)
+        if not version:
+            raise ValueError("Unexpected installer name or architecture")
+        for category in DESTINATIONS:
+            receipt = ET.parse(root / (category + ".pkg") / "PackageInfo").getroot()
+            verify_receipt(receipt, category, version[1])
         actual = audit_tree(root, rom_digests())
         wanted = {}
         for name, digest in expected.items():

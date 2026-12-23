@@ -85,7 +85,7 @@ Quit Standalone and all DAWs. Back up projects and banks before changing install
 
 ### Update
 
-Use the same installation method and destinations as before. The installer replaces the selected components at those locations. For a manual update, replace each whole bundle or application. If switching methods, move the previous copies outside the folders your host scans. Reopen your DAW and check a copy of a saved project.
+Use the same installation method and destinations. The macOS installer replaces selected bundles at their fixed system locations. On Windows confirm the previous app and VST3 destinations. Verify the version in Tools, the remembered ROM directory and the startup default. For a manual update, replace each whole bundle or application. If switching methods, move the previous copies outside the folders your host scans. Reopen your DAW and check a copy of a saved project.
 
 ### Roll back to an earlier release
 

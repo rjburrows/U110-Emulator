@@ -38,6 +38,8 @@ void U110Processor::prepareToPlay(double rate, int maxBlockSize) {
     processorLayoutsChanged();
     const juce::ScopedLock lock(nativeLock);
     sampleRate = rate;
+    diagnostics.rateHz = std::isfinite(rate) && rate > 0 && rate <= 384000 ? unsigned(rate) : 0;
+    diagnostics.blockSize = unsigned(std::max(0, maxBlockSize));
     hostIdleThresholdMs = hostIdleMs;
     if (std::isfinite(rate) && rate >= 8000 && rate <= 384000) {
         const auto twoBlocksMs = std::int64_t(std::ceil(2000. * std::max(0, maxBlockSize) / rate));
@@ -65,11 +67,18 @@ void U110Processor::idleLoop() {
         const auto lastHost = lastHostBlock.load(std::memory_order_acquire);
         const auto threshold = hostIdleThresholdMs.load(std::memory_order_relaxed);
         const auto elapsed = now - lastHost;
-        const auto hasWork = [&] {
-            return session.needsAudioService() || nativeSysex.hasPendingInput() ||
-                   audition.load(std::memory_order_relaxed);
-        };
-        if (elapsed >= threshold && hasWork())
+        // A replacement can clear a fault. Input alone cannot revive a dead engine.
+        const bool replacement = session.hasReplacement();
+        const bool runnable = session.acceptsIdleInput(publishedGeneration.load(std::memory_order_acquire));
+        if (!replacement && !runnable && checkedHost == lastHost) {
+            serviceUntil = 0;
+            idleWake.wait();
+            continue;
+        }
+        const bool work = replacement ||
+                          (runnable && (session.hasPanelWork() || nativeSysex.hasPendingInput() ||
+                                        audition.load(std::memory_order_relaxed)));
+        if (elapsed >= threshold && work)
             serviceUntil = now + idleTailMs;
         bool serviced = false, parked = false;
         // Always inspect at least one quantum after the last callback, even
@@ -88,7 +97,7 @@ void U110Processor::idleLoop() {
                     !std::isfinite(sampleRate) || sampleRate < 8000 || sampleRate > 384000)
                     break;
                 if (resetBeforeIdle) {
-                    if (!hasWork()) {
+                    if (!work) {
                         parked = true;
                         break;
                     }
@@ -102,7 +111,7 @@ void U110Processor::idleLoop() {
                 const int frames = std::min(remaining, idleSliceFrames);
                 scratch.setSize(2, frames, false, false, true);
                 processNativeBlock(scratch, unused, RenderOwner::IdleWorker);
-                if (!session.audioGeneration()) {
+                if (!session.audioGeneration() || (frames == remaining && session.audioFault())) {
                     checkedHost = lastHost;
                     serviceUntil = 0;
                     break;
@@ -124,7 +133,7 @@ void U110Processor::idleLoop() {
             std::this_thread::sleep_until(started + std::chrono::milliseconds(idleQuantumMs));
         else if (elapsed < threshold)
             idleWake.wait(int(threshold - elapsed));
-        else if (hasWork() || now < serviceUntil || checkedHost != lastHost ||
+        else if (work || now < serviceUntil || checkedHost != lastHost ||
                  elapsed < threshold + quietGraceMs)
             idleWake.wait(15);
         else
@@ -186,7 +195,8 @@ void U110Processor::dispatchInput(const juce::uint8* bytes, int size) {
 
 void U110Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
     hostWaiting.store(true, std::memory_order_release);
-    const auto now = millisecondsNow();
+    const auto started = Clock::now();
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(started.time_since_epoch()).count();
     if (now - lastHostBlock.exchange(now) >= hostIdleMs)
         idleWake.signal();
     const juce::ScopedTryLock lock(nativeLock);
@@ -202,7 +212,12 @@ void U110Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuff
     if (session.idleResetInFlight())
         session.cancelIdleReset();
     processNativeBlock(audio, midi, RenderOwner::Host);
-    lastHostBlock.store(millisecondsNow(), std::memory_order_release);
+    const auto end = Clock::now();
+    if (audio.getNumSamples() &&
+        std::chrono::duration<double>(end - started).count() * sampleRate > audio.getNumSamples())
+        diagnostics.lateBlocks.fetch_add(1, std::memory_order_relaxed);
+    lastHostBlock.store(std::chrono::duration_cast<std::chrono::milliseconds>(end.time_since_epoch()).count(),
+                        std::memory_order_release);
 }
 // Two bits per auxiliary. JUCE stores enabled output buses consecutively.
 // Cache widths only: host buffer pointers change on every callback.
@@ -338,9 +353,12 @@ void U110Processor::startPendingSysEx() {
     NativeSysexPorts::Packet packet;
     if (!nativeSysex.popInput(packet))
         return;
-    if (!session.sysexAudio(packet.bytes.data(), packet.size))
+    const bool accepted = session.sysexAudio(packet.bytes.data(), packet.size);
+    if (accepted)
+        diagnostics.submitted.fetch_add(1, std::memory_order_relaxed);
+    else
         nativeSysex.inputRejected();
-    else if (packet.fromFile) {
+    if (accepted && packet.fromFile) {
         midiActivity.flashGlobal();
         if (packet.replayEnd) {
             replayTicket = packet.replayEnd;
@@ -349,10 +367,15 @@ void U110Processor::startPendingSysEx() {
     }
     const auto micros = double(packet.size) * 320. +
                         ((packet.fromFile || nativeSysex.safePacing()) ? u110::safeSysExGapMicroseconds : 0.);
+    nativeSysex.setSettling(true);
     sysexRemaining = std::max(1, int(std::ceil(micros * sampleRate / 1000000.)));
 }
 void U110Processor::advanceAudioTimers(int frames) {
-    sysexRemaining = std::max(0, sysexRemaining - frames);
+    if (sysexRemaining > 0) {
+        sysexRemaining = std::max(0, sysexRemaining - frames);
+        if (!sysexRemaining)
+            nativeSysex.setSettling(false);
+    }
     if (auditionRemaining <= 0)
         return;
     auditionRemaining -= frames;

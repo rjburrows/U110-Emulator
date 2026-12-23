@@ -31,6 +31,8 @@ For transport dropouts, try a larger buffer, then compare a single instance with
 
 ## Reporting a problem
 
+In 0.0.39, **Tools → Copy diagnostics** includes the Git revision, architecture, host, maximum block size, sample rate, late callbacks, lock deferrals, submission counts and direct input status. A late block exceeded its sample-time budget. A deferral means the audio callback could not immediately take ownership of the engine. If either counter increases, try a larger buffer and check the number of active instances. After a MIDI overflow, reduce input density and replay the affected section.
+
 In 0.0.39, **Tools → About** shows the version, build identifier, firmware and licence links. **Copy diagnostics** copies the OS, format, firmware, output layout, error codes, transfer counters and card identities. Folder paths, port names and raw status messages are excluded. Earlier builds can include private paths.
 
 Review the text before sharing. Remove any identifying information, including details in screenshots. Include the version, firmware revision, operating system, processor, host, plug-in format, output layout, sample rate, buffer size and steps that reproduce the problem. Mention the LCD message and whether reopening the editor helped.

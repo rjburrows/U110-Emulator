@@ -6,7 +6,7 @@
 +
 +namespace u110
 +{
-+    bool canSaveResume (juce::AudioProcessor&);
++    bool saveResume (juce::AudioProcessor&, juce::PropertySet&);
 +    void restoreResume (juce::AudioProcessor&, const juce::String&);
 +    void loadStandaloneStateFile (juce::AudioProcessor&, const juce::File&);
 +}
@@ -31,15 +31,16 @@
 +            u110::loadStandaloneStateFile (*processor, fc.getResult());
          });
      }
-@@ -371,5 +366,6 @@
-             processor->getStateInformation (data);
- 
+@@ -369,7 +364,4 @@
+         {
+-            MemoryBlock data;
+-            processor->getStateInformation (data);
+-
 -            settings->setValue ("filterState", data.toBase64Encoding());
-+            if (u110::canSaveResume (*processor))
-+                settings->setValue ("filterState", data.toBase64Encoding());
++            u110::saveResume (*processor, *settings);
          }
      }
-@@ -379,8 +375,5 @@
+@@ -379,8 +371,5 @@
          if (settings != nullptr)
          {
 -            MemoryBlock data;

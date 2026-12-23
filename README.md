@@ -10,7 +10,7 @@ This preview is for personal exploration and demonstration. Roland Corporation h
 
 [User guide](docs/user-guide.md) · [Preview notes](docs/preview-notes.md) · [Troubleshooting](docs/troubleshooting.md) · [Documentation](docs/README.md)
 
-See [what changed in 0.0.39](docs/release-history.md#0039), including saved-state recovery, PCM card checks and LCD contrast.
+The [preview](docs/preview-notes.md) adds missing-media recovery, PCM card checks, LCD contrast and safeguards for interrupted SysEx transfers.
 
 ## Availability
 

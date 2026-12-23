@@ -2,6 +2,14 @@
 
 The [manual workflow](../.github/workflows/package.yml) builds macOS and Windows packages for the selected revision. It has read-only repository permissions and uploads artifacts without publishing a release.
 
+## Version policy
+
+Keep the application version during ordinary development. Reconfigure CMake after changing commits and check the revision in **Tools → Copy diagnostics**. A dirty marker means the local tree has changes.
+
+For a public binary change, use the next unused U-110 patch number independently of the other instruments. Match CMake, app and plug-in metadata, installers, guides, release title and tag. Never overwrite, move or delete published tags. Reserve a suffix such as `-r2` for an exceptional packaging correction with byte-identical, previously distributed binaries. The ordinary installer builder rejects reused versions, including those found only in revision tags.
+
+Fetch current tags before packaging with `git fetch --tags` and use `git fetch --unshallow` for a shallow checkout. The workflow fetches full history and tags. The check uses the local tag list. For historical verification use the original archives, the offline tests or `--format zip` in a clean checkout. Never publish a historical dry run.
+
 ## Build inputs
 
 Use a clean checkout of the exact release commit and the [pinned JUCE source](../README.md#build-and-test).
@@ -27,8 +35,7 @@ Keep dependency checkouts and private media outside tracked source.
 
 ## Windows validation through GitHub Actions
 
-Once the workflow is on the default branch, select **Actions → Build installers → Run workflow** on the release branch or
-tag. Record the run URL and confirm its commit matches the local candidate.
+Once the workflow is on the default branch, select **Actions → Build installers → Run workflow** on the untagged release commit’s branch. Record the run URL and confirm its commit matches the local candidate.
 One dispatch builds both Windows x64 and universal macOS. No local Windows
 installer build is needed.
 
@@ -59,8 +66,8 @@ See [validation status](release-readiness.md).
 
 ## Checks before packaging
 
-The pending workflow requires historical recall, stable plug-in identity, the remaining public tests and [pluginval](https://github.com/Tracktion/pluginval/blob/develop/docs/Command%20line%20options.md) VST3 validation at level 5 with GUI tests excluded. macOS also registers a copy of the candidate AU on the disposable runner for auval. Verify the local ROM-dependent [performance and playback checks](processor-performance.md#private-release-checks) separately.
+The workflow requires historical recall, stable plug-in identity, the remaining public tests and [pluginval](https://github.com/Tracktion/pluginval/blob/develop/docs/Command%20line%20options.md) VST3 validation at level 5 with GUI tests excluded. macOS also registers a copy of the candidate AU on the disposable runner for auval. Verify the local ROM-dependent [performance and playback checks](processor-performance.md#private-release-checks) separately.
 
-The workflow compares the final ZIP manifest and revision with the build. It expands the macOS package and checks the component payloads. On the disposable Windows runner it installs the full package to a temporary app folder and the standard VST3 folder, then compares the installed files with the ZIP. These jobs do not publish a release.
+The workflow compares the final ZIP manifest and revision with the build. It expands the macOS package and checks the component payloads, fixed destinations, receipt IDs, bundle versions, non-relocation and upgrade flags. On the disposable Windows runner it installs the full package to a temporary app folder and the standard VST3 folder, then compares the installed files with the ZIP. These jobs do not publish a release.
 
 Actions use full commit references. Review weekly Dependabot proposals against upstream tags and their release notes. The JUCE checkout and the two platform-specific pluginval archive hashes are separate manual pins. Review these when upgrading and verify both architectures and Windows before accepting new baselines.

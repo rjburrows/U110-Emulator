@@ -10,11 +10,22 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from audit_packages import verify_windows, verify_zip
+from audit_packages import verify_windows, verify_zip, verify_receipt
 from performance_gate import evaluate
 
 
 class Checks(unittest.TestCase):
+    @unittest.skipUnless((ROOT / ".git").exists(), "Requires a source checkout")
+    def test_source_snapshot(self):
+        from package_release import copy_sources, rom_digests
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            copy_sources(source, rom_digests())
+            self.assertTrue((source/"plugin/ProcessorState.cpp").is_file())
+            for path in source.rglob("*"):
+                if path.is_file() and path.suffix.lower() in {".md", ".txt", ".json", ".xml", ".yml"}:
+                    self.assertIsNone(re.search(rb"(?i)(?:/Users/|[a-z]:[\\/]+Users[\\/]+|/home/)[a-z0-9._-]+[\\/]", path.read_bytes()), str(path.relative_to(source)))
+
     def test_cpu_gate(self):
         rows = [dict(instances=n, trial=t, build=b, rate="48000", frames="128", parts="6", channels="8",
                      editor="closed", blocks=1024, cpu_pct_one_core=n*5)
@@ -35,6 +46,25 @@ class Checks(unittest.TestCase):
         self.assertTrue(pins)
         for pin in pins:
             self.assertRegex(pin, r"@[0-9a-f]{40}$")
+
+    def test_upgrade_receipt(self):
+        from xml.etree import ElementTree as ET
+        info = ET.fromstring("""
+            <pkg-info identifier="org.midivintage.u110emulator.au" version="1.2.3"
+                      install-location="/" relocatable="false">
+              <bundle path="./Library/Audio/Plug-Ins/Components/U-110 Emulator.component"
+                      id="org.midivintage.u110emulator" CFBundleShortVersionString="1.2.3" CFBundleVersion="1.2.3"/>
+              <upgrade-bundle><bundle id="org.midivintage.u110emulator"/></upgrade-bundle>
+            </pkg-info>""")
+        verify_receipt(info, "AU", "1.2.3")
+        for node, key in [(info, "identifier"), (info, "relocatable"), (info, "version"),
+                          (info, "install-location"), (info.find("bundle"), "path"),
+                          (info.find("bundle"), "CFBundleVersion"), (info.find("upgrade-bundle/bundle"), "id")]:
+            original = node.get(key)
+            node.set(key, "unexpected")
+            with self.assertRaises(ValueError):
+                verify_receipt(info, "AU", "1.2.3")
+            node.set(key, original)
 
     def test_windows(self):
         with tempfile.TemporaryDirectory() as folder:

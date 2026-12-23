@@ -1,8 +1,24 @@
 # U-110 Emulator validation
 
-## 0.0.39 preview
+## Local 0.0.39 development checks
 
-The [candidate workflow](https://github.com/rjburrows/U110-Emulator/actions/runs/51198766904) tested these changes before the version update.
+The comparison baseline for 0.0.39 is **0.0.38**.
+
+Local build `3dbf52d1fbf3` passed all 43 configured tests, including the historical state fixtures, deterministic audio, private ROM checks, packaging policy and source screening. Ten additional Config stress runs covered first load, firmware change, failed restore and recovery. Separate runs passed 141 PCM checks, 62,458 software MIDI and firmware checks, 20,748 panel/MIDI checks and 22,047 private-ROM processor checks. CoreMIDI was unavailable.
+
+The local app, AU and VST3 have both architectures and passed ad hoc signature verification. The native test host exercised AU ClassInfo and VST3 state, playback, six-part routing and note release. Across four instrumented runs the AU had no traced allocations, the VST3 host event list had one per run, and first resumed blocks had none. Active SysEx timing had outliers up to 94 ms on AU and 30 ms on VST3. Repeat under controlled host load and investigate [timing variability](processor-performance.md#local-stability-measurements) before making real-time claims.
+
+The public 0.0.38 checksums matched all four downloads. Both ZIPs passed archive checks and the expanded Mac package matched its ZIP, receipt IDs, upgrade settings, versions and destinations. These checks did not install or upgrade software.
+
+### Release checks and outstanding host testing
+
+- The earlier 0.0.39 build passed on Windows. The hosted Apple Silicon job [ran out of capacity](https://github.com/rjburrows/U110-Emulator/actions/runs/51202814888). The [Intel retry](https://github.com/rjburrows/U110-Emulator/actions/runs/51209862462) could not discover the AU after refreshing the registry. The release workflow requires auval on the final binaries. Direct AU hosting does not establish system registration.
+- Run fresh Windows and macOS jobs for each release revision. Confirm the version across guides, bundles, installer metadata, release and tag, then update the public download link. Do not reuse artifacts from the earlier build.
+- Upgrade from 0.0.38 on test systems. Verify the previous ROM folder, Standalone state, default, card assignments, plug-in paths and uninstall entry. Open copies of real stereo and multi-output Logic projects and VST3 sessions. Check first-click response, paused playback, IAC transfers and export. Test on native Intel and Windows hosts. Physical hardware exchange remains unverified.
+
+### Historical candidate results
+
+The [earlier candidate workflow](https://github.com/rjburrows/U110-Emulator/actions/runs/51198766904) tested an earlier revision before the version update and local stability work.
 
 - All 43 configured macOS tests passed on Apple Silicon, including private ROM tests. The universal builds contain arm64 and x86_64 code. Native Intel playback remains untested.
 - The two historical writers produced identical synthetic fixtures. Migration, malformed state, missing ROMs, invalid card images and truncated SysEx tests passed. Sixteen overlapping project restores included four unavailable ROM folders and four missing card references. Each track recovered its own volume after relinking.
@@ -49,13 +65,18 @@ with local variables pointing to authorised inputs, run each test independently.
 
 ```sh
 ctest --output-on-failure
+ctest -L compatibility --no-tests=error --output-on-failure
+plugin/U110ShellTest --first-config
+plugin/U110ShellTest --paused-panel "$rom_dir"
 plugin/U110ShellTest --native-ports "$rom_dir"
 plugin/U110ShellTest --pcm-cards "$rom_dir" "$card08" "$card09"
 plugin/U110ShellTest --panel-midi-stress "$rom_dir"
 plugin/U110ShellTest "$rom_dir"
 ```
 
-## Publication checks
+After header or wrapper changes, refresh build dependencies and relink the test host as well as the bundles. Run the source snapshot audit from a Git checkout. For direct native AU and VST3 state and allocation tests follow [the private checks](processor-performance.md#private-release-checks). Exercise the previous public installer separately from the new build.
+
+## Historical publication checks
 
 The local Git history, index, object store, existing maintenance ZIP and
 current product directories were screened for private media, local paths and

@@ -101,6 +101,49 @@ inline void benchmark(char** argv) {
         render(i == 0, 0);
     for (int i = 0; i < rate / 20; i += frames)
         render(false, i == 0 ? 1 : 0);
+    if (std::string(argv[1]) == "--idle-benchmark") {
+        const auto measureIdle = [&](const char* mode, int action) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+            const auto start = Clock::now();
+            const auto cpu = cpuSeconds();
+            for (auto& p : processors) {
+                if (action == 1) {
+                    p->session.panelButton(2,true);
+                    p->session.panelButton(2,false);
+                } else if (action == 2) {
+                    p->requestAudition();
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            const auto used = cpuSeconds()-cpu;
+            const auto deferrals = [&] {
+                unsigned count = 0;
+                for (auto& p : processors) count += p->diagnostics.deferredBlocks.load();
+                return count;
+            };
+            const auto before = deferrals();
+            const auto restart = Clock::now();
+            render(false,0);
+            const auto us = std::chrono::duration<double,std::micro>(Clock::now()-restart).count();
+            const auto deferred = deferrals() - before;
+            // A deferred callback is silent. Measure the next scheduled callback separately.
+            auto resumed = us;
+            if (deferred) {
+                std::this_thread::sleep_until(restart + std::chrono::duration<double>(double(frames)/rate));
+                render(false,0);
+                resumed = std::chrono::duration<double,std::micro>(Clock::now()-restart).count();
+                if (deferrals() != before + deferred)
+                    resumed = -1;
+            }
+            std::cout << "IDLE," << instances << ',' << frames << ',' << mode << ','
+                      << 100*used/std::chrono::duration<double>(restart-start).count() << ','
+                      << us << ',' << (us > frames*1.e6/rate) << ',' << deferred << ',' << resumed << '\n';
+        };
+        measureIdle("quiet",0);
+        measureIdle("panel",1);
+        measureIdle("audition",2);
+        return;
+    }
     std::vector<double> times;
     times.reserve(std::size_t(iterations));
     const double budget = 1.e6 * frames / rate;

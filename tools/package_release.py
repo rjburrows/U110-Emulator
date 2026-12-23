@@ -41,6 +41,13 @@ def run(*args, **kwargs):
         raise
 
 
+def check_release_version(version, tags):
+    """An installer revision still consumes its binary version."""
+    for tag in tags:
+        if re.fullmatch(r"v?" + re.escape(version) + r"(?:-r[0-9]+)?", tag):
+            raise ValueError(f"{tag} already uses {version}. Increment the CMake project version.")
+
+
 def digest(path):
     h = hashlib.sha256()
     with path.open("rb") as stream:
@@ -305,6 +312,10 @@ def main(argv=None):
     version, system = meta["version"], meta["system"]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version) or meta["config"] != "Release":
         raise ValueError("Only versioned Release configurations can be packaged")
+    if args.format == "all":
+        if run("git", "rev-parse", "--is-shallow-repository", cwd=REPO) != "false":
+            raise ValueError("Fetch full Git history and tags before packaging installers")
+        check_release_version(version, run("git", "tag", "--list", cwd=REPO).splitlines())
     meta["juce_midi_fingerprint"] = validate_midi(build, juce)
     if run("git", "status", "--porcelain", cwd=REPO):
         raise ValueError("Commit the exact source before packaging")

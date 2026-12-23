@@ -132,12 +132,31 @@ void firstConfigDuringStartup() {
             check(slot->getButtonText().contains(state),"Slot reflects startup progress");
         }
     };
+    auto reopen=[&](const char* state) {
+        for(int i=0;i<10;++i) {
+            auto* dialog=editor->findChildWithID("settings.dialog");
+            check(dialog->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)), "Config closes");
+            dynamic_cast<juce::TextButton*>(editor->findChildWithID("menu.config"))->onClick();
+            verify(state);
+        }
+    };
     verify("Loading");
+    reopen("Loading");
     gate.open();
     check(settled(p).loaded,"First load completes with Config open");
     juce::Thread::sleep(250);
     juce::Timer::callPendingTimersSynchronously();
     verify("Empty");
+    p.session.request(fixturePath("fixture"),{}, "2.00");
+    check(settled(p).loaded,"Firmware change");
+    reopen("Empty");
+    p.setStateInformation(nullptr,0);
+    reopen("Empty");
+    juce::MemoryBlock valid;
+    u110::encodeProjectState(fixturePath("fixture"),"2.03",.3f,nullptr,valid);
+    p.setStateInformation(valid.getData(),int(valid.getSize()));
+    check(settled(p).loaded,"Session restoration");
+    reopen("Empty");
 }
 
 void startupRace() {
@@ -227,8 +246,12 @@ void recoveryAdvice() {
         while(session.view().busy && std::chrono::steady_clock::now()<end)
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         check(!session.view().busy && session.view().loaded,"Recovery fixture remains loaded");
+        check(session.hasReplacement(), "Replacement remains serviceable after fault");
         session.beginAudioBlock();
+        check(session.acceptsIdleInput(session.audioGeneration()), "Replacement accepts idle work");
     };
+    session.panelButton(1,true);
+    check(session.hasPanelWork() && !session.acceptsIdleInput(0), "Queued input cannot wake missing firmware");
     session.request(fixturePath("fixture"),{}, {},LoaderSession::RomLoad::Config);
     wait();
     check(session.view().failure==LoaderFailure::SaveConfiguration,
@@ -239,6 +262,9 @@ void recoveryAdvice() {
         float l[16],r[16];
         session.renderAudio(l,r,16,48000,.75f);
         check(session.audioFault()==int(u110::AudioFault::MidiQueue),"Queue overload is classified");
+        session.panelButton(1,true);
+        check(session.hasPanelWork() && !session.acceptsIdleInput(session.audioGeneration()),
+              "Held panel input cannot extend a faulted engine's tail");
     };
     overload();
     check(!session.warmRecoveryAttempted() && session.requestBoot(false),"First fault offers warm recovery");
@@ -1088,7 +1114,7 @@ int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     try {
         if (argc == 4 && std::string(argv[1]) == "--endurance") { endurance(argv[2], std::stoi(argv[3])); return 0; }
-        if (argc == 10 && std::string(argv[1]) == "--benchmark") { performance::benchmark(argv); return 0; }
+        if (argc == 10 && (std::string(argv[1]) == "--benchmark" || std::string(argv[1]) == "--idle-benchmark")) { performance::benchmark(argv); return 0; }
 #if JUCE_MAC
         if(argc==2 && std::string(argv[1])=="--hosted-click") {
             checkHostedClick();

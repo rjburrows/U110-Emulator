@@ -184,9 +184,15 @@ class LoaderSession {
     bool nativePanel(PanelState& result) const noexcept { return livePanel.read(result); }
     bool nativeMemoryState(MemoryState& result) const noexcept { return liveMemory.read(result); }
     bool nativeState(NativeState&) const noexcept;
-    bool needsAudioService() const noexcept {
+    bool acceptsIdleInput(std::uint64_t generation) const noexcept {
+        return generation && !audioFault() && !muteUntilGeneration.load(std::memory_order_acquire);
+    }
+    bool hasReplacement() const noexcept {
         return ready.load(std::memory_order_acquire) || readyCards.load(std::memory_order_acquire) ||
-               readyIdleReset.load(std::memory_order_acquire) || panel.load(std::memory_order_relaxed) ||
+               readyIdleReset.load(std::memory_order_acquire);
+    }
+    bool hasPanelWork() const noexcept {
+        return panel.load(std::memory_order_relaxed) ||
                panic.load(std::memory_order_relaxed);
     }
 

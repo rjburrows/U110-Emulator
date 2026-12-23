@@ -4,6 +4,11 @@ These notes describe the scope at each checkpoint. For current behavior, see the
 
 ### 0.0.39
 
+- Idle workers stop servicing unusable firmware while replacement engines can still take over.
+- Standalone checks the session before and after encoding. Interrupted input pauses automatic saving until reviewed.
+- Tools reports callback timing, format, host, direct MIDI routing and recovery status. Use Copy diagnostics for the full report.
+- Installer checks cover version tags, package receipts and upgrade destinations. See [release policy](packaging.md#version-policy).
+
 - Protected saved projects and Standalone resume after failed restores. [Compatibility checks](state-compatibility.md) cover schemas 1–7 and both previous public writers.
 - Added **Locate Missing Files**, a report of [stored patches that need PCM cards](pcm-cards.md#checking-a-bank), and a shared LCD contrast preference.
 - Config keeps all four PCM slots accessible while the ROMs load. Insert and Remove become available when loading finishes.
