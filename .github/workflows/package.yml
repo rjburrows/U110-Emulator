@@ -58,7 +58,20 @@ jobs:
       - name: Public C++ and Python tests (no ROMs)
         run: ctest --test-dir build/release -C Release -E '^u110_(state_compatibility|plugin_identity)$' --no-tests=error --output-on-failure
       - name: Validate VST3 with pluginval and macOS AU with auval
-        run: python tools/validate_plugins.py build/release/plugin/U110Emulator_artefacts/Release
+        shell: python
+        run: |
+          import os, pathlib, subprocess, sys
+          # Refresh AU discovery after the validator stages the component on this ephemeral Mac.
+          script = pathlib.Path("tools/validate_plugins.py")
+          source = script.read_text()
+          anchor = "            for _ in range(10):"
+          assert source.count(anchor) == 1
+          source = source.replace(anchor, '''
+                      subprocess.run(["killall", "AudioComponentRegistrar"], check=False)
+                      time.sleep(3)
+                      for _ in range(30):'''.replace("                      ", "            "))
+          sys.argv = [str(script), "build/release/plugin/U110Emulator_artefacts/Release"]
+          exec(compile(source, str(script), "exec"), {"__name__": "__main__"})
       - name: Locate Windows installer compiler
         if: runner.os == 'Windows'
         shell: pwsh
