@@ -82,7 +82,7 @@ jobs:
           $result = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TYPE=full /DIR=`"$app`"" -PassThru -Wait
           if ($result.ExitCode -ne 0) { throw "Setup failed: $($result.ExitCode)" }
           python tools/audit_packages.py build/release/packages "$app" "$vst"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: U110Emulator-${{ runner.os }}
           path: build/release/packages/*
@@ -129,7 +129,7 @@ jobs:
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write('Download **U110Emulator-installers** below for both platforms.\n\n')
               summary.write('Includes macOS universal PKG, Windows x64 Setup.exe, manual ZIPs and verified SHA-256 checksums. No ROM images.\n')
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: U110Emulator-installers
           path: installers/*
